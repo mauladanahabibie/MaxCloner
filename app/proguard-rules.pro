@@ -21,10 +21,19 @@
 #-renamesourcefileattribute SourceFile
 
 -keep class top.niunaijun.blackbox.** {*; }
+-keep class top.niunaijun.blackboxa.** {*; }
 -keep class top.niunaijun.jnihook.** {*; }
+-keep class black.** {*; }
+-keep class me.weishu.** {*; }
 -keep class mirror.** {*; }
 -keep class android.** {*; }
 -keep class com.android.** {*; }
+
+-dontwarn black.**
+-dontwarn mirror.**
+-dontwarn android.**
+-dontwarn com.android.**
+-dontwarn top.niunaijun.blackbox.**
 
 -keep class top.niunaijun.blackreflection.** {*; }
 -keep @top.niunaijun.blackreflection.annotation.BClass class * {*;}

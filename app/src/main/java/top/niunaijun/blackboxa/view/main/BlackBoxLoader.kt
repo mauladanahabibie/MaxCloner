@@ -20,6 +20,24 @@ class BlackBoxLoader {
     private var mAutoPinShortcut by AppSharedPreferenceDelegate(App.getContext(), true)
     private var mUseVpnNetwork by AppSharedPreferenceDelegate(App.getContext(), false)
     private var mDisableFlagSecure by AppSharedPreferenceDelegate(App.getContext(), false)
+    private var mFloatingBubbleEnable by AppSharedPreferenceDelegate(App.getContext(), false)
+
+    fun floatingBubbleEnable(): Boolean {
+        return try {
+            mFloatingBubbleEnable
+        } catch (e: Exception) {
+            Log.e(TAG, "Error getting floatingBubbleEnable: ${e.message}")
+            false
+        }
+    }
+
+    fun invalidFloatingBubbleEnable(enable: Boolean) {
+        try {
+            this.mFloatingBubbleEnable = enable
+        } catch (e: Exception) {
+            Log.e(TAG, "Error setting floatingBubbleEnable: ${e.message}")
+        }
+    }
 
     fun autoPinShortcut(): Boolean {
         return try {

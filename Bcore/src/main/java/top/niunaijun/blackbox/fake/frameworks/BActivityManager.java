@@ -448,4 +448,16 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         }
         return -1;
     }
+
+    public int findLiveTaskId(String packageName, int userId) {
+        try {
+            IBActivityManagerService service = getService();
+            if (service != null) {
+                return service.findLiveTaskId(packageName, userId);
+            }
+        } catch (Exception e) {
+            Slog.w(TAG, "findLiveTaskId error: " + e.getMessage());
+        }
+        return -1;
+    }
 }

@@ -331,4 +331,31 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
             e.printStackTrace();
         }
     }
+
+    public byte[] exportUserAccounts(int userId) {
+        try {
+            IBAccountManagerService service = getService();
+            if (service != null) {
+                return service.exportUserAccounts(userId);
+            }
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
+        return new byte[0];
+    }
+
+    public boolean importUserAccounts(int targetUserId, byte[] data) {
+        if (data == null || data.length == 0) {
+            return true;
+        }
+        try {
+            IBAccountManagerService service = getService();
+            if (service != null) {
+                return service.importUserAccounts(targetUserId, data);
+            }
+        } catch (Throwable e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
 }

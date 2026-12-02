@@ -9,19 +9,57 @@ import androidx.preference.SwitchPreferenceCompat
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
+import top.niunaijun.blackboxa.util.CloneBackupManager
+import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.ContextUtil.openShortcutPermissionSettings
 import top.niunaijun.blackboxa.util.toast
+import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 
 class SettingFragment : PreferenceFragmentCompat() {
 
+    private var floatingBubblePref: SwitchPreferenceCompat? = null
+
     private val vpnPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+
+    private val overlayPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val ctx = context ?: return@registerForActivityResult
+            if (FloatingBubbleService.canDrawOverlays(ctx)) {
+                AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(true)
+                floatingBubblePref?.isChecked = true
+                FloatingBubbleService.syncState(ctx)
+                toast(R.string.floating_bubble_enabled)
+            } else {
+                AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(false)
+                floatingBubblePref?.isChecked = false
+            }
+        }
+
+    private val exportAllLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            val ctx = context ?: return@registerForActivityResult
+            if (uri == null) return@registerForActivityResult
+            CloneBackupUiHelper.exportToUri(ctx, null, uri) { _, msg ->
+                toast(msg)
+            }
+        }
+
+    private val importBackupLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val ctx = context ?: return@registerForActivityResult
+            if (uri == null) return@registerForActivityResult
+            CloneBackupUiHelper.inspectAndImportUri(ctx, uri) { _, msg ->
+                toast(msg)
+            }
+        }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
         initHomeShortcuts()
+        initBackupAndRestore()
         initGms()
 
         bindEnvironmentToggle("root_hide", AppManager.mBlackBoxLoader.hideRoot()) {
@@ -46,6 +84,13 @@ class SettingFragment : PreferenceFragmentCompat() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        floatingBubblePref?.isChecked =
+            AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+                FloatingBubbleService.canDrawOverlays(requireContext())
+    }
+
     private fun initHomeShortcuts() {
         findPreference<SwitchPreferenceCompat>("auto_pin_shortcut")?.apply {
             isChecked = AppManager.mBlackBoxLoader.autoPinShortcut()
@@ -57,6 +102,42 @@ class SettingFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("shortcut_permission")?.setOnPreferenceClickListener {
             requireContext().openShortcutPermissionSettings()
+            true
+        }
+
+        floatingBubblePref = findPreference<SwitchPreferenceCompat>("floating_bubble")?.apply {
+            isChecked = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+                FloatingBubbleService.canDrawOverlays(requireContext())
+            setOnPreferenceChangeListener { _, newValue ->
+                val enable = (newValue == true)
+                val ctx = requireContext()
+                if (enable && !FloatingBubbleService.canDrawOverlays(ctx)) {
+                    CloneBackupUiHelper.showOverlayPermissionDialog(ctx) { intent ->
+                        overlayPermissionLauncher.launch(intent)
+                    }
+                    false
+                } else {
+                    AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(enable)
+                    FloatingBubbleService.syncState(ctx)
+                    toast(if (enable) R.string.floating_bubble_enabled else R.string.floating_bubble_disabled)
+                    true
+                }
+            }
+        }
+    }
+
+    private fun initBackupAndRestore() {
+        findPreference<Preference>("export_all_clones_pref")?.setOnPreferenceClickListener {
+            if (!CloneBackupUiHelper.hasAnyClones()) {
+                toast(R.string.export_no_clones)
+            } else {
+                exportAllLauncher.launch(CloneBackupManager.buildSuggestedFilename())
+            }
+            true
+        }
+
+        findPreference<Preference>("import_clone_backup_pref")?.setOnPreferenceClickListener {
+            importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
             true
         }
     }

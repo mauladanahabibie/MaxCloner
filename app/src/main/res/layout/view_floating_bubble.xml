@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/floatingBubbleRoot"
+    android:layout_width="52dp"
+    android:layout_height="52dp"
+    android:padding="2dp">
+
+    <FrameLayout
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_floating_bubble"
+        android:elevation="8dp"
+        android:padding="9dp">
+
+        <ImageView
+            android:id="@+id/ivFloatingLogo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/floating_bubble_title"
+            android:src="@drawable/ic_brand_logo" />
+
+    </FrameLayout>
+
+    <View
+        android:layout_width="12dp"
+        android:layout_height="12dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/bg_floating_dot"
+        android:elevation="9dp" />
+
+</FrameLayout>

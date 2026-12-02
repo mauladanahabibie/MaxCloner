@@ -68,8 +68,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     public BPackageManagerService() {
         mComponentResolver = new ComponentResolver();
         IntentFilter filter = new IntentFilter();
-        filter.addAction("android.intent.action.PACKAGE_ADDED");
-        filter.addAction("android.intent.action.PACKAGE_REMOVED");
+        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
         filter.addDataScheme("package");
         BlackBoxCore.getContext()
                 .registerReceiver(mPackageChangedHandler, filter);
@@ -79,10 +80,24 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         @Override
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
-            if (!TextUtils.isEmpty(action)) {
-                if ("android.intent.action.PACKAGE_ADDED".equals(action) || "android.intent.action.PACKAGE_REMOVED".equals(action)) {
-                    mSettings.scanPackage();
-                }
+            if (TextUtils.isEmpty(action)) {
+                return;
+            }
+            if (Intent.ACTION_PACKAGE_REMOVED.equals(action)
+                    && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                return;
+            }
+            if (Intent.ACTION_PACKAGE_ADDED.equals(action)
+                    || Intent.ACTION_PACKAGE_REPLACED.equals(action)
+                    || Intent.ACTION_PACKAGE_REMOVED.equals(action)) {
+                final String pkgName = intent.getData() != null ? intent.getData().getSchemeSpecificPart() : null;
+                new Thread(() -> {
+                    if (!TextUtils.isEmpty(pkgName)) {
+                        syncPackageWithHost(pkgName);
+                    } else {
+                        syncAllPackagesWithHost();
+                    }
+                }, "HostPkgSync").start();
             }
         }
     };
@@ -798,6 +813,49 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     public List<BPackageSettings> getBPackageSettings() {
         return new ArrayList<>(mPackages.values());
+    }
+
+    @Override
+    public boolean syncPackageWithHost(String packageName) {
+        if (TextUtils.isEmpty(packageName)) {
+            return false;
+        }
+        synchronized (mInstallLock) {
+            synchronized (mPackages) {
+                BPackageSettings existingPs = mPackages.get(packageName);
+                if (existingPs == null) {
+                    return false;
+                }
+                BPackage oldPkg = existingPs.pkg;
+                boolean updated = mSettings.scanPackageAndReportChanged(packageName);
+                if (updated) {
+                    if (oldPkg != null) {
+                        mComponentResolver.removeAllComponents(oldPkg);
+                    }
+                    BPackageSettings updatedPs = mPackages.get(packageName);
+                    if (updatedPs != null && updatedPs.pkg != null) {
+                        mComponentResolver.addAllComponents(updatedPs.pkg);
+                    }
+                    Slog.d(TAG, "syncPackageWithHost updated clone for " + packageName);
+                }
+                return updated;
+            }
+        }
+    }
+
+    @Override
+    public int syncAllPackagesWithHost() {
+        List<String> packageNames;
+        synchronized (mPackages) {
+            packageNames = new ArrayList<>(mPackages.keySet());
+        }
+        int updatedCount = 0;
+        for (String pkg : packageNames) {
+            if (syncPackageWithHost(pkg)) {
+                updatedCount++;
+            }
+        }
+        return updatedCount;
     }
 
     @Override

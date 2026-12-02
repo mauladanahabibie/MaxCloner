@@ -8,6 +8,8 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -29,12 +31,16 @@ import com.google.android.material.snackbar.Snackbar
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
+import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.data.AppsRepository
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogRenameSpaceBinding
+import top.niunaijun.blackboxa.util.CloneBackupManager
+import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
 import top.niunaijun.blackboxa.view.base.LoadingActivity
+import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
 import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 import top.niunaijun.blackboxa.view.list.ListActivity
@@ -47,10 +53,13 @@ class MainActivity : LoadingActivity() {
     private lateinit var mViewPagerAdapter: ViewPagerAdapter
     private val fragmentList = mutableListOf<AppsFragment>()
     private var currentUser = AppsFragment.ALL_USERS_ID
+    private var pendingSingleExport: AppInfo? = null
+    private var lastHostSyncMillis = 0L
 
     companion object {
         private const val TAG = "MainActivity"
         private const val STORAGE_PERMISSION_REQUEST_CODE = 1001
+        private const val SEARCH_DEBOUNCE_MS = 250L
 
         fun start(context: Context) {
             context.startActivity(Intent(context, MainActivity::class.java))
@@ -91,6 +100,33 @@ class MainActivity : LoadingActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        FloatingBubbleService.syncState(this)
+        invalidateOptionsMenu()
+        syncClonesWithHostUpdates()
+    }
+
+    private fun syncClonesWithHostUpdates() {
+        val now = System.currentTimeMillis()
+        if (now - lastHostSyncMillis < 5000L) return
+        lastHostSyncMillis = now
+        Thread({
+            runCatching {
+                if (!BlackBoxCore.get().waitForServicesAvailable(2500L)) return@Thread
+                val updatedCount = BlackBoxCore.getBPackageManager().syncAllPackagesWithHost()
+                if (updatedCount > 0) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            refreshAllFragments()
+                            showMainSnackbar(getString(R.string.auto_updated_clones_msg, updatedCount))
+                        }
+                    }
+                }
+            }
+        }, "StartupHostUpdateSync").start()
+    }
+
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(
             this,
@@ -108,13 +144,20 @@ class MainActivity : LoadingActivity() {
     }
 
     private fun initSearchBar() {
+        val searchHandler = Handler(Looper.getMainLooper())
+        var searchDebounce: Runnable? = null
         viewBinding.etMainSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s?.toString().orEmpty()
                 viewBinding.btnClearMainSearch.visibility =
                     if (query.isEmpty()) View.GONE else View.VISIBLE
-                fragmentList.firstOrNull { it.userID == currentUser }?.setSearchQuery(query)
+                searchDebounce?.let { searchHandler.removeCallbacks(it) }
+                val apply = Runnable {
+                    fragmentList.firstOrNull { it.userID == currentUser }?.setSearchQuery(query)
+                }
+                searchDebounce = apply
+                searchHandler.postDelayed(apply, SEARCH_DEBOUNCE_MS)
             }
 
             override fun afterTextChanged(s: Editable?) = Unit
@@ -495,6 +538,92 @@ class MainActivity : LoadingActivity() {
     private val vpnPermissionResult =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
+    private val overlayPermissionResult =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (FloatingBubbleService.canDrawOverlays(this)) {
+                AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(true)
+                FloatingBubbleService.syncState(this)
+                invalidateOptionsMenu()
+                showMainSnackbar(getString(R.string.floating_bubble_enabled))
+            }
+        }
+
+    private val exportBackupResult =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            val target = pendingSingleExport
+            pendingSingleExport = null
+            if (uri == null) return@registerForActivityResult
+            CloneBackupUiHelper.exportToUri(
+                context = this,
+                singleClone = target,
+                uri = uri,
+                loadingHost = this
+            ) { _, msg ->
+                showMainSnackbar(msg)
+            }
+        }
+
+    private val importBackupResult =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            CloneBackupUiHelper.inspectAndImportUri(
+                context = this,
+                uri = uri,
+                loadingHost = this
+            ) { restoredCount, msg ->
+                if (restoredCount > 0) {
+                    scanUser()
+                    refreshAllFragments()
+                }
+                showMainSnackbar(msg)
+            }
+        }
+
+    fun startSingleCloneExport(info: AppInfo) {
+        pendingSingleExport = info
+        exportBackupResult.launch(CloneBackupManager.buildSuggestedFilename(info.name, info.userId))
+    }
+
+    private fun startFullCloneExport() {
+        if (!CloneBackupUiHelper.hasAnyClones()) {
+            showMainSnackbar(getString(R.string.export_no_clones))
+            return
+        }
+        pendingSingleExport = null
+        exportBackupResult.launch(CloneBackupManager.buildSuggestedFilename())
+    }
+
+    private fun startCloneImport() {
+        importBackupResult.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+    }
+
+    private fun toggleFloatingBubble() {
+        val next = !(AppManager.mBlackBoxLoader.floatingBubbleEnable() && FloatingBubbleService.canDrawOverlays(this))
+        if (next && !FloatingBubbleService.canDrawOverlays(this)) {
+            CloneBackupUiHelper.showOverlayPermissionDialog(this) { intent ->
+                overlayPermissionResult.launch(intent)
+            }
+            return
+        }
+        AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(next)
+        FloatingBubbleService.syncState(this)
+        invalidateOptionsMenu()
+        showMainSnackbar(
+            getString(if (next) R.string.floating_bubble_enabled else R.string.floating_bubble_disabled)
+        )
+    }
+
+    private fun showMainSnackbar(message: String) {
+        Snackbar.make(
+            findViewById(android.R.id.content),
+            message,
+            Snackbar.LENGTH_SHORT
+        )
+            .setBackgroundTint(ContextCompat.getColor(this, R.color.mc_surface_card_elevated))
+            .setTextColor(ContextCompat.getColor(this, R.color.mc_text_primary))
+            .show()
+    }
+
     private fun showErrorDialog(message: String) {
         MaterialAlertDialogBuilder(this)
             .setTitle("Error")
@@ -520,6 +649,17 @@ class MainActivity : LoadingActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu?): Boolean {
         menu?.findItem(R.id.rename_space)?.isVisible = (currentUser >= 0)
+        menu?.findItem(R.id.toggle_floating_bubble)?.icon?.let { icon ->
+            val bubbleActive = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+                FloatingBubbleService.canDrawOverlays(this)
+            val tint = ContextCompat.getColor(
+                this,
+                if (bubbleActive) R.color.mc_secondary else R.color.mc_text_primary
+            )
+            val wrapped = DrawableCompat.wrap(icon.mutate())
+            DrawableCompat.setTint(wrapped, tint)
+            menu.findItem(R.id.toggle_floating_bubble)?.icon = wrapped
+        }
         menu?.findItem(R.id.stop_all_space)?.setTitle(
             if (currentUser == AppsFragment.ALL_USERS_ID) {
                 R.string.stop_all_clones
@@ -536,8 +676,20 @@ class MainActivity : LoadingActivity() {
                 toggleSearchBar()
                 true
             }
+            R.id.toggle_floating_bubble -> {
+                toggleFloatingBubble()
+                true
+            }
             R.id.main_setting -> {
                 SettingActivity.start(this)
+                true
+            }
+            R.id.export_all_clones -> {
+                startFullCloneExport()
+                true
+            }
+            R.id.import_clone_backup -> {
+                startCloneImport()
                 true
             }
             R.id.fake_location -> {

@@ -1020,6 +1020,28 @@ public class BlackBoxCore extends ClientConfiguration {
     }
 
     public void startActivity(Intent intent, int userId) {
+        String pkg = intent.getPackage();
+        if (pkg == null && intent.getComponent() != null) {
+            pkg = intent.getComponent().getPackageName();
+        }
+        int liveTaskId = -1;
+        if (pkg != null) {
+            try {
+                liveTaskId = getBActivityManager().findLiveTaskId(pkg, userId);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (liveTaskId > 0) {
+            try {
+                ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    am.moveTaskToFront(liveTaskId, 0);
+                }
+            } catch (Throwable ignored) {
+            }
+            getBActivityManager().startActivity(intent, userId);
+            return;
+        }
         if (mClientConfiguration.isEnableLauncherActivity()) {
             LauncherActivity.launch(intent, userId);
         } else {
@@ -1113,6 +1135,11 @@ public class BlackBoxCore extends ClientConfiguration {
                 
                 Slog.w(TAG, "Launching without all files access - some file operations may fail");
             }
+        }
+
+        try {
+            getBPackageManager().syncPackageWithHost(packageName);
+        } catch (Throwable ignored) {
         }
 
         Intent launchIntentForPackage = getBPackageManager().getLaunchIntentForPackage(packageName, userId);

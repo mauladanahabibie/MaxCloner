@@ -64,8 +64,13 @@ public class BProcessManagerService implements ISystemService {
                     if (app.initLock != null) {
                         app.initLock.block();
                     }
-                    if (app.bActivityThread != null) {
+                    if (app.bActivityThread != null && app.bActivityThread.asBinder() != null && app.bActivityThread.asBinder().isBinderAlive() && app.pid > 0) {
                         return app;
+                    }
+                    bProcess.remove(processName);
+                    mPidsSelfLocked.remove(app);
+                    if (bProcess.isEmpty()) {
+                        mProcessMap.remove(buid);
                     }
                 }
                 bpid = getUsingBPidL();
@@ -77,7 +82,7 @@ public class BProcessManagerService implements ISystemService {
             app = new ProcessRecord(info, processName);
             app.uid = Process.myUid();
             app.bpid = bpid;
-            app.buid = BPackageManagerService.get().getAppId(packageName);
+            app.buid = buid;
             app.callingBUid = getBUidByPidOrPackageName(callingPid, packageName);
             app.userId = userId;
 
@@ -103,9 +108,20 @@ public class BProcessManagerService implements ISystemService {
         ActivityManager manager = (ActivityManager) BlackBoxCore.getContext().getSystemService(Context.ACTIVITY_SERVICE);
         List<ActivityManager.RunningAppProcessInfo> runningAppProcesses = manager.getRunningAppProcesses();
         Set<Integer> usingPs = new HashSet<>();
-        for (ActivityManager.RunningAppProcessInfo runningAppProcess : runningAppProcesses) {
-            int i = parseBPid(runningAppProcess.processName);
-            usingPs.add(i);
+        if (runningAppProcesses != null) {
+            for (ActivityManager.RunningAppProcessInfo runningAppProcess : runningAppProcesses) {
+                int i = parseBPid(runningAppProcess.processName);
+                if (i >= 0) {
+                    usingPs.add(i);
+                }
+            }
+        }
+        synchronized (mPidsSelfLocked) {
+            for (ProcessRecord pr : mPidsSelfLocked) {
+                if (pr.bpid >= 0 && pr.bActivityThread != null && pr.bActivityThread.asBinder() != null && pr.bActivityThread.asBinder().isBinderAlive()) {
+                    usingPs.add(pr.bpid);
+                }
+            }
         }
         for (int i = 0; i < ProxyManifest.FREE_COUNT; i++) {
             if (usingPs.contains(i)) {

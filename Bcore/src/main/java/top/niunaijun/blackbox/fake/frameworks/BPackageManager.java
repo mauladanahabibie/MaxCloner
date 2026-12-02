@@ -651,6 +651,33 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         return new String[]{};
     }
 
+    public boolean syncPackageWithHost(String packageName) {
+        if (packageName == null || packageName.isEmpty()) {
+            return false;
+        }
+        try {
+            IBPackageManagerService service = getService();
+            if (service != null) {
+                return service.syncPackageWithHost(packageName);
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "syncPackageWithHost failed for " + packageName + ": " + e.getMessage());
+        }
+        return false;
+    }
+
+    public int syncAllPackagesWithHost() {
+        try {
+            IBPackageManagerService service = getService();
+            if (service != null) {
+                return service.syncAllPackagesWithHost();
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "syncAllPackagesWithHost failed: " + e.getMessage());
+        }
+        return 0;
+    }
+
     private void crash(Throwable e) {
         e.printStackTrace();
     }

@@ -147,4 +147,37 @@
     <string name="stop_all_clones">Stop All Clones</string>
     <string name="stop_all_clones_done">Stopped all running cloned apps</string>
     <string name="empty_all_title">No Cloned Apps Yet</string>
+
+    <!-- Auto-update, Floating Quick-Switcher Bubble & Backup/Restore Strings -->
+    <string name="auto_updated_clones_msg">Synced %d cloned app(s) to latest version</string>
+    <string name="floating_bubble_title">Floating Quick Switcher</string>
+    <string name="floating_bubble_summary">Show a floating bubble over cloned apps to switch accounts or apps in 1 tap</string>
+    <string name="floating_bubble_enabled">Floating Quick Switcher enabled</string>
+    <string name="floating_bubble_disabled">Floating Quick Switcher disabled</string>
+    <string name="floating_quick_switch_title">Quick Switch Clone</string>
+    <string name="floating_go_home">MaxCloner Home</string>
+    <string name="floating_turn_off">Turn Off</string>
+    <string name="floating_active_badge">Active</string>
+    <string name="floating_empty_clones">No cloned apps yet. Open MaxCloner to clone an app.</string>
+    <string name="overlay_perm_dialog_title">Allow Display Over Other Apps</string>
+    <string name="overlay_perm_dialog_message">To show the floating quick-switcher bubble while inside cloned apps, allow "Display over other apps" permission for MaxCloner.</string>
+    <string name="category_backup_restore">Backup &amp; Restore</string>
+    <string name="export_clone_data">Export Data &amp; Account</string>
+    <string name="export_clone_data_subtitle">Backup app data and logged-in session to a file</string>
+    <string name="export_all_clones">Export All Clones</string>
+    <string name="export_all_clones_summary">Backup all cloned apps, accounts, and sessions into one .mcbackup.zip archive</string>
+    <string name="import_clone_backup">Import Clone Backup</string>
+    <string name="import_clone_backup_summary">Restore exported clones and keep logged-in accounts</string>
+    <string name="exporting_backup_progress">Exporting backup…</string>
+    <string name="importing_backup_progress">Restoring backup…</string>
+    <string name="export_success_msg">Backup saved (%d clone)</string>
+    <string name="export_no_clones">No cloned apps to export yet</string>
+    <string name="export_fail_msg">Export failed: %s</string>
+    <string name="import_choice_title">Restore "%s"</string>
+    <string name="import_choice_message">Choose how to import this clone backup ( originally from %1$s ):</string>
+    <string name="import_restore_original">Restore to %s</string>
+    <string name="import_as_new_clone">Import as New Clone</string>
+    <string name="import_success_msg">Restored %d clone(s) with saved sessions</string>
+    <string name="import_partial_msg">Restored %1$d clone(s), skipped: %2$s (original app missing)</string>
+    <string name="import_fail_msg">Import failed: %s</string>
 </resources>

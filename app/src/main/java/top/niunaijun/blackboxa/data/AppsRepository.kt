@@ -514,6 +514,9 @@ class AppsRepository {
     fun launchApk(packageName: String, userId: Int, launchLiveData: MutableLiveData<Boolean?>) {
         try {
             val result = BlackBoxCore.get().launchApk(packageName, userId)
+            if (result) {
+                RecentClonesStore.recordClone(App.getContext(), userId, packageName)
+            }
             launchLiveData.postValue(result)
         } catch (e: Exception) {
             Log.e(TAG, "Error launching APK: ${e.message}")

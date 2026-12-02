@@ -15,6 +15,26 @@
             android:summary="@string/shortcut_permission_summary"
             android:title="@string/shortcut_permission_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="floating_bubble"
+            app:summary="@string/floating_bubble_summary"
+            app:title="@string/floating_bubble_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/category_backup_restore">
+
+        <Preference
+            android:key="export_all_clones_pref"
+            android:summary="@string/export_all_clones_summary"
+            android:title="@string/export_all_clones" />
+
+        <Preference
+            android:key="import_clone_backup_pref"
+            android:summary="@string/import_clone_backup_summary"
+            android:title="@string/import_clone_backup" />
+
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/category_virtual_env">

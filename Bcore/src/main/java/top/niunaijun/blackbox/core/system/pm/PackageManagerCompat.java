@@ -305,13 +305,28 @@ public class PackageManagerCompat {
         ai.publicSourceDir = sourceDir;
         ai.sourceDir = sourceDir;
 
-
-
-
-        String[] splitSourceDirs = BEnvironment.getInstalledSplitPaths(ai.packageName);
-        if (splitSourceDirs.length > 0) {
-            ai.splitSourceDirs = splitSourceDirs;
-            ai.splitPublicSourceDirs = splitSourceDirs;
+        if (p.installOption != null && p.installOption.isFlag(InstallOption.FLAG_SYSTEM)) {
+            try {
+                ApplicationInfo liveHost = BlackBoxCore.getPackageManager().getApplicationInfo(p.packageName, 0);
+                if (liveHost != null) {
+                    if (liveHost.sourceDir != null) {
+                        ai.sourceDir = liveHost.sourceDir;
+                        ai.publicSourceDir = liveHost.publicSourceDir != null ? liveHost.publicSourceDir : liveHost.sourceDir;
+                    }
+                    ai.splitSourceDirs = liveHost.splitSourceDirs;
+                    ai.splitPublicSourceDirs = liveHost.splitPublicSourceDirs;
+                    if (liveHost.nativeLibraryDir != null) {
+                        ai.nativeLibraryDir = liveHost.nativeLibraryDir;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        } else {
+            String[] splitSourceDirs = BEnvironment.getInstalledSplitPaths(ai.packageName);
+            if (splitSourceDirs.length > 0) {
+                ai.splitSourceDirs = splitSourceDirs;
+                ai.splitPublicSourceDirs = splitSourceDirs;
+            }
         }
         ai.uid = p.mExtras.appId;
 

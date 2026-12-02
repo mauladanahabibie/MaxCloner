@@ -147,4 +147,37 @@
     <string name="stop_all_clones">Hentikan Semua Clone</string>
     <string name="stop_all_clones_done">Semua aplikasi clone yang berjalan dihentikan</string>
     <string name="empty_all_title">Belum Ada Aplikasi Clone</string>
+
+    <!-- Auto-update, Floating Quick-Switcher Bubble & Backup/Restore Strings -->
+    <string name="auto_updated_clones_msg">%d aplikasi clone disinkronkan ke versi terbaru</string>
+    <string name="floating_bubble_title">Ikon Mengambang (Quick Switch)</string>
+    <string name="floating_bubble_summary">Tampilkan bubble mengambang untuk pindah antar clone/akun dalam 1 tap</string>
+    <string name="floating_bubble_enabled">Bubble Mengambang diaktifkan</string>
+    <string name="floating_bubble_disabled">Bubble Mengambang dimatikan</string>
+    <string name="floating_quick_switch_title">Pilih &amp; Pindah Clone</string>
+    <string name="floating_go_home">Buka MaxCloner</string>
+    <string name="floating_turn_off">Matikan</string>
+    <string name="floating_active_badge">Aktif</string>
+    <string name="floating_empty_clones">Belum ada aplikasi clone.</string>
+    <string name="overlay_perm_dialog_title">Izinkan Tampil di Atas Aplikasi Lain</string>
+    <string name="overlay_perm_dialog_message">Agar bubble mengambang bisa tampil saat Anda membuka aplikasi clone, izinkan "Tampil di atas aplikasi lain" untuk MaxCloner.</string>
+    <string name="category_backup_restore">Backup &amp; Restore Akun</string>
+    <string name="export_clone_data">Export Data &amp; Akun</string>
+    <string name="export_clone_data_subtitle">Backup sesi login &amp; data aplikasi agar tidak perlu login ulang</string>
+    <string name="export_all_clones">Export Semua Clone</string>
+    <string name="export_all_clones_summary">Backup seluruh clone beserta sesi akun yang sedang login ke file</string>
+    <string name="import_clone_backup">Import Backup Clone</string>
+    <string name="import_clone_backup_summary">Pulihkan clone dari file backup agar akun tetap tersambung</string>
+    <string name="exporting_backup_progress">Menyimpan backup…</string>
+    <string name="importing_backup_progress">Memulihkan backup…</string>
+    <string name="export_success_msg">Backup berhasil disimpan (%d clone)</string>
+    <string name="export_no_clones">Belum ada aplikasi clone untuk di-export</string>
+    <string name="export_fail_msg">Export gagal: %s</string>
+    <string name="import_choice_title">Pulihkan "%s"</string>
+    <string name="import_choice_message">Pilih cara import backup clone ini (asal: %1$s):</string>
+    <string name="import_restore_original">Pulihkan ke %s</string>
+    <string name="import_as_new_clone">Import Sebagai Clone Baru</string>
+    <string name="import_success_msg">Berhasil memulihkan %d clone beserta sesi login</string>
+    <string name="import_partial_msg">Pulih %1$d clone, dilewati: %2$s (aplikasi asli tidak ada di HP)</string>
+    <string name="import_fail_msg">Import gagal: %s</string>
 </resources>

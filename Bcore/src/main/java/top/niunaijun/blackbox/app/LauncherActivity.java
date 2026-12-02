@@ -30,8 +30,10 @@ public class LauncherActivity extends Activity {
         try {
             Intent splash = new Intent();
             splash.setClass(BlackBoxCore.getContext(), LauncherActivity.class);
-            
-            splash.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            splash.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             splash.putExtra(LauncherActivity.KEY_INTENT, intent);
             splash.putExtra(LauncherActivity.KEY_PKG, intent.getPackage());
             splash.putExtra(LauncherActivity.KEY_USER_ID, userId);
@@ -177,24 +179,29 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             try {
                 Slog.d(TAG, "Starting app launch in background thread");
-                
-                
-                Thread.sleep(100);
-                
-                
+
+                Thread.sleep(40);
+
                 BlackBoxCore.getBActivityManager().startActivity(launchIntent, userId);
-                
+
                 Slog.d(TAG, "App launch initiated successfully");
+                runOnUiThread(() -> getWindow().getDecorView().postDelayed(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        finish();
+                        overridePendingTransition(0, 0);
+                    }
+                }, 350));
             } catch (Exception e) {
                 Slog.e(TAG, "Error launching app", e);
-                
-                
+
                 runOnUiThread(() -> {
                     try {
-                        
                         Slog.e(TAG, "Failed to launch app: " + e.getMessage());
                     } catch (Exception uiException) {
                         Slog.e(TAG, "Error showing error message", uiException);
+                    }
+                    if (!isFinishing() && !isDestroyed()) {
+                        finish();
                     }
                 });
             }

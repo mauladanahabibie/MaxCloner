@@ -101,7 +101,17 @@ class ShortcutActivity : AppCompatActivity() {
                     launched = runCatching { core.launchApk(pkg, userId) }.getOrDefault(false)
                 }
 
-                if (launched) LaunchStatus.LAUNCHED else LaunchStatus.FAILED
+                if (launched) {
+                    top.niunaijun.blackboxa.util.RecentClonesStore.recordClone(
+                        applicationContext,
+                        userId,
+                        pkg
+                    )
+                    top.niunaijun.blackboxa.view.bubble.FloatingBubbleService.syncState(applicationContext)
+                    LaunchStatus.LAUNCHED
+                } else {
+                    LaunchStatus.FAILED
+                }
             }
 
             when (outcome) {

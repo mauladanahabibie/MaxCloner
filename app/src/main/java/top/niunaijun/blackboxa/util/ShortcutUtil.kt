@@ -295,30 +295,39 @@ object ShortcutUtil {
         val prefix = "${exactId}_"
         val legacyId = buildLegacyShortcutId(userId, packageName)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                val manager = context.getSystemService(ShortcutManager::class.java)
-                if (manager != null) {
-                    return manager.pinnedShortcuts.any { shortcut ->
-                        shortcut.isEnabled && (
-                            shortcut.id == exactId ||
-                                shortcut.id.startsWith(prefix) ||
-                                shortcut.id == legacyId
-                            )
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Error querying pinned shortcuts: ${e.message}")
-            }
+        pinnedShortcutIds(context)?.let { ids ->
+            return exactId in ids || legacyId in ids || ids.any { it.startsWith(prefix) }
         }
         return context.getSharedPreferences(PREF_PINS, Context.MODE_PRIVATE)
             .getBoolean(exactId, false)
+    }
+
+    @Volatile
+    private var pinnedIdsSnapshot: Set<String>? = null
+
+    private fun pinnedShortcutIds(context: Context): Set<String>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        pinnedIdsSnapshot?.let { return it }
+        return try {
+            val manager = context.getSystemService(ShortcutManager::class.java) ?: return null
+            val ids = manager.pinnedShortcuts.mapTo(mutableSetOf()) { it.id }
+            pinnedIdsSnapshot = ids
+            ids
+        } catch (e: Exception) {
+            Log.w(TAG, "Error querying pinned shortcuts: ${e.message}")
+            null
+        }
+    }
+
+    private fun invalidatePinnedIdsSnapshot() {
+        pinnedIdsSnapshot = null
     }
 
     fun markShortcutPinned(context: Context, userId: Int, packageName: String) {
         context.getSharedPreferences(PREF_PINS, Context.MODE_PRIVATE).edit {
             putBoolean(buildShortcutId(userId, packageName), true)
         }
+        invalidatePinnedIdsSnapshot()
     }
 
     fun disableShortcut(context: Context, userId: Int, packageName: String) {
@@ -353,6 +362,7 @@ object ShortcutUtil {
         context.getSharedPreferences(PREF_PINS, Context.MODE_PRIVATE).edit {
             remove(exactId)
         }
+        invalidatePinnedIdsSnapshot()
     }
 
     fun loadClonedAppInfo(context: Context, packageName: String, userId: Int): AppInfo? {

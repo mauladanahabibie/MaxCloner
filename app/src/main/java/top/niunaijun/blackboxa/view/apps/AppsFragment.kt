@@ -378,6 +378,11 @@ class AppsFragment : Fragment() {
             installApk(info.packageName)
         }
 
+        sheetBinding.actionExportClone.setOnClickListener {
+            dialog.dismiss()
+            (activity as? MainActivity)?.startSingleCloneExport(info)
+        }
+
         sheetBinding.actionStop.setOnClickListener {
             dialog.dismiss()
             stopApk(info)

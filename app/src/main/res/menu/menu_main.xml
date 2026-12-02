@@ -9,10 +9,26 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/toggle_floating_bubble"
+        android:icon="@drawable/ic_bubble_switch"
+        android:title="@string/floating_bubble_title"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/main_setting"
         android:icon="@drawable/ic_settings"
         android:title="@string/setting"
         app:showAsAction="always" />
+
+    <item
+        android:id="@+id/export_all_clones"
+        android:title="@string/export_all_clones"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/import_clone_backup"
+        android:title="@string/import_clone_backup"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/fake_location"

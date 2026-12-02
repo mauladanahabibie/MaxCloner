@@ -1804,4 +1804,68 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             throw new IllegalArgumentException("ProcessRecord is null, PID: " + callingPid);
         return processByPid.getPackageName();
     }
+
+    @Override
+    public byte[] exportUserAccounts(int userId) throws RemoteException {
+        BUserAccounts accounts;
+        synchronized (mUserAccountsMap) {
+            accounts = mUserAccountsMap.get(userId);
+        }
+        if (accounts == null || accounts.accounts == null || accounts.accounts.isEmpty()) {
+            return new byte[0];
+        }
+        Parcel parcel = Parcel.obtain();
+        try {
+            synchronized (accounts.lock) {
+                parcel.writeParcelable(accounts, 0);
+            }
+            return parcel.marshall();
+        } catch (Throwable t) {
+            Slog.w(TAG, "exportUserAccounts failed for user " + userId + ": " + t.getMessage());
+            return new byte[0];
+        } finally {
+            parcel.recycle();
+        }
+    }
+
+    @Override
+    public boolean importUserAccounts(int targetUserId, byte[] data) throws RemoteException {
+        if (data == null || data.length == 0) {
+            return true;
+        }
+        Parcel parcel = Parcel.obtain();
+        try {
+            parcel.unmarshall(data, 0, data.length);
+            parcel.setDataPosition(0);
+            BUserAccounts imported = parcel.readParcelable(BUserAccounts.class.getClassLoader());
+            if (imported == null) {
+                return false;
+            }
+            synchronized (mUserAccountsMap) {
+                BUserAccounts target = mUserAccountsMap.get(targetUserId);
+                if (target == null) {
+                    target = new BUserAccounts();
+                    target.userId = targetUserId;
+                    mUserAccountsMap.put(targetUserId, target);
+                }
+                synchronized (target.lock) {
+                    if (imported.accounts != null) {
+                        for (BAccount incoming : imported.accounts) {
+                            if (incoming == null || incoming.account == null) continue;
+                            target.delAccount(incoming.account);
+                            target.accounts.add(incoming);
+                        }
+                    }
+                }
+                saveAllAccounts();
+            }
+            loadAuthenticatorCache(null);
+            return true;
+        } catch (Throwable t) {
+            Slog.w(TAG, "importUserAccounts failed for user " + targetUserId + ": " + t.getMessage());
+            return false;
+        } finally {
+            parcel.recycle();
+        }
+    }
 }

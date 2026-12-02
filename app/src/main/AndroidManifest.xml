@@ -11,6 +11,7 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:name=".app.App"
@@ -61,6 +62,19 @@
 
         <receiver
             android:name=".util.ShortcutPinReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".util.HostPackageUpdateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".view.bubble.FloatingBubbleService"
             android:exported="false" />
     </application>
 </manifest>
