@@ -9,12 +9,6 @@
         app:showAsAction="always" />
 
     <item
-        android:id="@+id/toggle_floating_bubble"
-        android:icon="@drawable/ic_bubble_switch"
-        android:title="@string/floating_bubble_title"
-        app:showAsAction="ifRoom" />
-
-    <item
         android:id="@+id/main_setting"
         android:icon="@drawable/ic_settings"
         android:title="@string/setting"

@@ -42,7 +42,7 @@
         <LinearLayout
             android:id="@+id/mainSearchContainer"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_marginHorizontal="16dp"
             android:layout_marginBottom="10dp"
             android:background="@drawable/bg_search_bar"
@@ -77,11 +77,11 @@
 
             <ImageButton
                 android:id="@+id/btnClearMainSearch"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/action_clear"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_close"
                 android:visibility="gone"
                 app:tint="@color/mc_text_secondary" />
@@ -95,7 +95,7 @@
             android:orientation="horizontal"
             android:paddingStart="16dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="10dp">
+            android:paddingBottom="8dp">
 
             <HorizontalScrollView
                 android:id="@+id/spaceChipScroll"
@@ -117,13 +117,71 @@
 
             <ImageButton
                 android:id="@+id/btnRenameSpace"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/rename_space"
-                android:padding="11dp"
+                android:padding="13dp"
                 android:src="@drawable/ic_edit"
                 app:tint="@color/mc_text_secondary" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/floatingSwitcherBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_list_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_bubble_switch"
+                app:tint="@color/mc_primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/floating_bubble_title"
+                    android:textColor="@color/mc_text_primary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/floating_bar_hint"
+                    android:textColor="@color/mc_text_secondary"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchFloatingBubble"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:minHeight="48dp" />
 
         </LinearLayout>
 
@@ -152,7 +210,7 @@
         android:textAllCaps="false"
         android:textColor="@color/mc_on_primary"
         app:backgroundTint="@color/mc_brand_blue"
-        app:elevation="4dp"
+        app:elevation="3dp"
         app:icon="@drawable/ic_add"
         app:iconTint="@color/mc_on_primary"
         app:layout_constraintBottom_toBottomOf="parent"

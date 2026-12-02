@@ -86,6 +86,7 @@ class MainActivity : LoadingActivity() {
             initFab()
             initSearchBar()
             initSpaceControls()
+            initFloatingSwitcherBar()
             setupBackHandler()
 
             checkStoragePermission()
@@ -103,8 +104,26 @@ class MainActivity : LoadingActivity() {
     override fun onResume() {
         super.onResume()
         FloatingBubbleService.syncState(this)
+        syncFloatingSwitchUi()
         invalidateOptionsMenu()
         syncClonesWithHostUpdates()
+    }
+
+    private fun initFloatingSwitcherBar() {
+        syncFloatingSwitchUi()
+        viewBinding.floatingSwitcherBar.setOnClickListener {
+            viewBinding.switchFloatingBubble.toggle()
+        }
+    }
+
+    private fun syncFloatingSwitchUi() {
+        val enabled = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+            FloatingBubbleService.canDrawOverlays(this)
+        viewBinding.switchFloatingBubble.setOnCheckedChangeListener(null)
+        viewBinding.switchFloatingBubble.isChecked = enabled
+        viewBinding.switchFloatingBubble.setOnCheckedChangeListener { _, isChecked ->
+            handleFloatingBubbleToggle(isChecked)
+        }
     }
 
     private fun syncClonesWithHostUpdates() {
@@ -312,7 +331,8 @@ class MainActivity : LoadingActivity() {
                     )
                 )
                 isCheckedIconVisible = false
-                chipCornerRadius = 20f * resources.displayMetrics.density
+                setEnsureMinTouchTargetSize(true)
+                chipCornerRadius = 8f * resources.displayMetrics.density
                 setOnClickListener {
                     if (viewBinding.viewPager.currentItem != index) {
                         viewBinding.viewPager.setCurrentItem(index, true)
@@ -543,8 +563,11 @@ class MainActivity : LoadingActivity() {
             if (FloatingBubbleService.canDrawOverlays(this)) {
                 AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(true)
                 FloatingBubbleService.syncState(this)
-                invalidateOptionsMenu()
+                syncFloatingSwitchUi()
                 showMainSnackbar(getString(R.string.floating_bubble_enabled))
+            } else {
+                AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(false)
+                syncFloatingSwitchUi()
             }
         }
 
@@ -597,19 +620,19 @@ class MainActivity : LoadingActivity() {
         importBackupResult.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
     }
 
-    private fun toggleFloatingBubble() {
-        val next = !(AppManager.mBlackBoxLoader.floatingBubbleEnable() && FloatingBubbleService.canDrawOverlays(this))
-        if (next && !FloatingBubbleService.canDrawOverlays(this)) {
+    private fun handleFloatingBubbleToggle(enable: Boolean) {
+        if (enable && !FloatingBubbleService.canDrawOverlays(this)) {
+            syncFloatingSwitchUi()
             CloneBackupUiHelper.showOverlayPermissionDialog(this) { intent ->
                 overlayPermissionResult.launch(intent)
             }
             return
         }
-        AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(next)
+        AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(enable)
         FloatingBubbleService.syncState(this)
-        invalidateOptionsMenu()
+        syncFloatingSwitchUi()
         showMainSnackbar(
-            getString(if (next) R.string.floating_bubble_enabled else R.string.floating_bubble_disabled)
+            getString(if (enable) R.string.floating_bubble_enabled else R.string.floating_bubble_disabled)
         )
     }
 
@@ -649,17 +672,6 @@ class MainActivity : LoadingActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu?): Boolean {
         menu?.findItem(R.id.rename_space)?.isVisible = (currentUser >= 0)
-        menu?.findItem(R.id.toggle_floating_bubble)?.icon?.let { icon ->
-            val bubbleActive = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
-                FloatingBubbleService.canDrawOverlays(this)
-            val tint = ContextCompat.getColor(
-                this,
-                if (bubbleActive) R.color.mc_secondary else R.color.mc_text_primary
-            )
-            val wrapped = DrawableCompat.wrap(icon.mutate())
-            DrawableCompat.setTint(wrapped, tint)
-            menu.findItem(R.id.toggle_floating_bubble)?.icon = wrapped
-        }
         menu?.findItem(R.id.stop_all_space)?.setTitle(
             if (currentUser == AppsFragment.ALL_USERS_ID) {
                 R.string.stop_all_clones
@@ -674,10 +686,6 @@ class MainActivity : LoadingActivity() {
         return when (item.itemId) {
             R.id.main_search -> {
                 toggleSearchBar()
-                true
-            }
-            R.id.toggle_floating_bubble -> {
-                toggleFloatingBubble()
                 true
             }
             R.id.main_setting -> {

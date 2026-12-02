@@ -1,73 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- MaxCloner Brand Palette (derived from maxcloner-logo) -->
-    <color name="mc_brand_blue">#2563EB</color>
-    <color name="mc_brand_green">#22C55E</color>
+    <!-- MaxCloner Clean Utility Palette (Light Mode) -->
+    <color name="mc_brand_blue">#1D4ED8</color>
+    <color name="mc_brand_green">#15803D</color>
 
-    <!-- Modern Clean Dark Surfaces (Slate family matching #0F172A logo ink) -->
-    <color name="mc_bg">#0B1120</color>
-    <color name="mc_surface">#0F172A</color>
-    <color name="mc_surface_card">#162032</color>
-    <color name="mc_surface_card_elevated">#1E293B</color>
-    <color name="mc_surface_sheet">#131C2E</color>
-    <color name="mc_outline">#273549</color>
-    <color name="mc_outline_subtle">#1E293B</color>
+    <color name="mc_bg">#F6F7F9</color>
+    <color name="mc_surface">#FFFFFF</color>
+    <color name="mc_surface_card">#FFFFFF</color>
+    <color name="mc_surface_card_elevated">#EEF1F5</color>
+    <color name="mc_surface_sheet">#FFFFFF</color>
+    <color name="mc_outline">#768092</color>
+    <color name="mc_outline_subtle">#DCE1EA</color>
 
     <!-- Primary & Secondary Accents -->
-    <color name="mc_primary">#3B82F6</color>
+    <color name="mc_primary">#1D4ED8</color>
     <color name="mc_on_primary">#FFFFFF</color>
-    <color name="mc_primary_container">#172554</color>
-    <color name="mc_on_primary_container">#BFDBFE</color>
+    <color name="mc_primary_container">#DBEAFE</color>
+    <color name="mc_on_primary_container">#1E3A8A</color>
 
-    <color name="mc_secondary">#22C55E</color>
-    <color name="mc_on_secondary">#052E16</color>
-    <color name="mc_secondary_container">#0B2A1A</color>
-    <color name="mc_on_secondary_container">#86EFAC</color>
+    <color name="mc_secondary">#0F766E</color>
+    <color name="mc_on_secondary">#FFFFFF</color>
+    <color name="mc_secondary_container">#CCFBF1</color>
+    <color name="mc_on_secondary_container">#134E4A</color>
 
     <!-- Semantic Status -->
-    <color name="mc_success">#22C55E</color>
-    <color name="mc_success_container">#0B2A1A</color>
-    <color name="mc_on_success_container">#86EFAC</color>
+    <color name="mc_success">#15803D</color>
+    <color name="mc_success_container">#DCFCE7</color>
+    <color name="mc_on_success_container">#14532D</color>
 
-    <color name="mc_warning">#FBBF24</color>
-    <color name="mc_warning_container">#33270F</color>
-    <color name="mc_on_warning_container">#FDE68A</color>
+    <color name="mc_warning">#B45309</color>
+    <color name="mc_warning_container">#FEF3C7</color>
+    <color name="mc_on_warning_container">#78350F</color>
 
-    <color name="mc_danger">#F87171</color>
-    <color name="mc_danger_container">#36191D</color>
-    <color name="mc_on_danger">#450A0A</color>
+    <color name="mc_danger">#B91C1C</color>
+    <color name="mc_danger_container">#FEE2E2</color>
+    <color name="mc_on_danger">#FFFFFF</color>
 
-    <!-- Text Hierarchy -->
-    <color name="mc_text_primary">#F8FAFC</color>
-    <color name="mc_text_secondary">#94A3B8</color>
-    <color name="mc_text_muted">#64748B</color>
+    <!-- Text Hierarchy (WCAG AA >= 4.5:1 verified on bg, surface, and card) -->
+    <color name="mc_text_primary">#111827</color>
+    <color name="mc_text_secondary">#4B5563</color>
+    <color name="mc_text_muted">#5B6472</color>
 
     <!-- Ripple & Highlight Overlays -->
-    <color name="mc_ripple">#1F3B82F6</color>
-    <color name="mc_action_highlight_border">#2563EB</color>
+    <color name="mc_ripple">#1F1D4ED8</color>
+    <color name="mc_action_highlight_border">#1D4ED8</color>
 
-    <!-- Legacy Zenith & Upstream Aliases -->
+    <!-- Legacy Aliases -->
     <color name="zenith_obsidian">@color/mc_bg</color>
     <color name="zenith_surface">@color/mc_surface</color>
     <color name="zenith_surface_container_lowest">@color/mc_bg</color>
     <color name="zenith_surface_container_low">@color/mc_surface</color>
     <color name="zenith_surface_container">@color/mc_surface_card</color>
     <color name="zenith_surface_container_high">@color/mc_surface_card_elevated</color>
-    <color name="zenith_surface_container_highest">#334155</color>
+    <color name="zenith_surface_container_highest">@color/mc_surface_card_elevated</color>
     <color name="zenith_glass">@color/mc_surface_card</color>
     <color name="zenith_glass_strong">@color/mc_surface_sheet</color>
     <color name="zenith_cyan">@color/mc_primary</color>
     <color name="zenith_cyan_dim">@color/mc_brand_blue</color>
     <color name="zenith_cyan_bright">@color/mc_on_primary_container</color>
     <color name="zenith_on_cyan">@color/mc_on_primary</color>
-    <color name="zenith_cyan_glow">#262563EB</color>
+    <color name="zenith_cyan_glow">#261D4ED8</color>
     <color name="zenith_cyan_rim">@color/mc_outline</color>
-    <color name="zenith_cyan_grid">#0D3B82F6</color>
+    <color name="zenith_cyan_grid">#0D1D4ED8</color>
     <color name="zenith_purple">@color/mc_secondary</color>
     <color name="zenith_purple_light">@color/mc_on_secondary_container</color>
     <color name="zenith_on_purple">@color/mc_on_secondary</color>
-    <color name="zenith_purple_glow">#1A22C55E</color>
+    <color name="zenith_purple_glow">#1A0F766E</color>
     <color name="zenith_on_surface">@color/mc_text_primary</color>
     <color name="zenith_on_surface_variant">@color/mc_text_secondary</color>
     <color name="zenith_outline">@color/mc_outline</color>

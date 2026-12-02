@@ -10,7 +10,6 @@ import androidx.core.os.bundleOf
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import cbfg.rvadapter.RVAdapter
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -87,9 +86,9 @@ class AppsFragment : Fragment() {
             )
         ).bind(viewBinding.recyclerView)
 
-        val layoutManager = GridLayoutManager(requireContext(), 3).apply {
+        val layoutManager = LinearLayoutManager(requireContext()).apply {
             isItemPrefetchEnabled = true
-            initialPrefetchItemCount = 9
+            initialPrefetchItemCount = 8
         }
         viewBinding.recyclerView.layoutManager = layoutManager
         viewBinding.recyclerView.adapter = mAdapter
@@ -266,7 +265,7 @@ class AppsFragment : Fragment() {
         val showRecents = userID == ALL_USERS_ID &&
             recentList.isNotEmpty() &&
             currentSearchQuery.isBlank() &&
-            fullAppList.isNotEmpty()
+            fullAppList.size >= 4
         viewBinding.recentSectionContainer.visibility = if (showRecents) View.VISIBLE else View.GONE
         viewBinding.tvAppsSectionHeader.visibility = if (showRecents) View.VISIBLE else View.GONE
     }

@@ -22,9 +22,14 @@
 
 -keep class top.niunaijun.blackbox.** {*; }
 -keep class top.niunaijun.jnihook.** {*; }
+-keep class black.** { *; }
+-keep interface black.** { *; }
+-keep class me.weishu.** { *; }
 -keep class mirror.** {*; }
 -keep class android.** {*; }
 -keep class com.android.** {*; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn black.**
 
 -keep class top.niunaijun.blackreflection.** {*; }
 -keep @top.niunaijun.blackreflection.annotation.BClass class * {*;}

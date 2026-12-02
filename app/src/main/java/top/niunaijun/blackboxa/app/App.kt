@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import androidx.appcompat.app.AppCompatDelegate
 import top.niunaijun.blackbox.BlackBoxCore
 
 
@@ -66,6 +67,9 @@ class App : Application() {
         try {
             super.onCreate()
             AppManager.doOnCreate(mContext)
+            if (BlackBoxCore.get().isMainProcess) {
+                AppCompatDelegate.setDefaultNightMode(AppManager.mBlackBoxLoader.themeMode())
+            }
         } catch (e: Exception) {
             Log.e("App", "Error in onCreate: ${e.message}")
         }

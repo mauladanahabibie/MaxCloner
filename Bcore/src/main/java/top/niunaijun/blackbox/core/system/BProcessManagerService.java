@@ -64,7 +64,7 @@ public class BProcessManagerService implements ISystemService {
                     if (app.initLock != null) {
                         app.initLock.block();
                     }
-                    if (app.bActivityThread != null && app.bActivityThread.asBinder() != null && app.bActivityThread.asBinder().isBinderAlive() && app.pid > 0) {
+                    if (app.bActivityThread != null && app.bActivityThread.asBinder() != null && app.bActivityThread.asBinder().isBinderAlive()) {
                         return app;
                     }
                     bProcess.remove(processName);
@@ -82,7 +82,7 @@ public class BProcessManagerService implements ISystemService {
             app = new ProcessRecord(info, processName);
             app.uid = Process.myUid();
             app.bpid = bpid;
-            app.buid = buid;
+            app.buid = BPackageManagerService.get().getAppId(packageName);
             app.callingBUid = getBUidByPidOrPackageName(callingPid, packageName);
             app.userId = userId;
 
@@ -208,11 +208,12 @@ public class BProcessManagerService implements ISystemService {
     public void onProcessDie(ProcessRecord record) {
         synchronized (mProcessLock) {
             record.kill();
-            Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
+            int mapKey = BUserHandle.getUid(record.userId, record.buid);
+            Map<String, ProcessRecord> process = mProcessMap.get(mapKey);
             if (process != null) {
                 process.remove(record.processName);
                 if (process.isEmpty()) {
-                    mProcessMap.remove(record.buid);
+                    mProcessMap.remove(mapKey);
                 }
             }
             mPidsSelfLocked.remove(record);
@@ -241,7 +242,7 @@ public class BProcessManagerService implements ISystemService {
                 for (ProcessRecord processRecord : mPidsSelfLocked) {
                     int appId1 = BUserHandle.getAppId(processRecord.buid);
                     if (appId == appId1) {
-                        mProcessMap.remove(processRecord.buid);
+                        mProcessMap.remove(BUserHandle.getUid(processRecord.userId, processRecord.buid));
                         tmp.remove(processRecord);
                         processRecord.kill();
                     }

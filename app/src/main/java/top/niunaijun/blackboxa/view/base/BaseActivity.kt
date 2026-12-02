@@ -1,5 +1,6 @@
 package top.niunaijun.blackboxa.view.base
 
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
@@ -36,9 +37,11 @@ open class BaseActivity : AppCompatActivity() {
         applyBottomAsMargin: Boolean = false
     ) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+            isAppearanceLightStatusBars = !isNightMode
+            isAppearanceLightNavigationBars = !isNightMode
         }
 
         val initialTopPadding = topView?.paddingTop ?: 0

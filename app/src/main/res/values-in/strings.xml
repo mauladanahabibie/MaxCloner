@@ -134,7 +134,7 @@
     <string name="shortcut_perm_dialog_title">Aktifkan Izin Shortcut Home Screen</string>
     <string name="shortcut_perm_dialog_message">Perangkat Anda saat ini memblokir MaxCloner menambahkan ikon ke Home Screen. Buka Perizinan lainnya → Pintasan layar utama → Selalu izinkan, lalu coba lagi.</string>
     <string name="open_permission_settings">Buka Pengaturan Izin</string>
-    <string name="shortcut_sent_toast">Permintaan ikon %s dikirim — cek Home Screen Anda</string>
+    <string name="shortcut_sent_toast">Permintaan ikon %s dikirim. Cek Home Screen Anda</string>
     <string name="shortcut_updated_toast">Ikon Home Screen %s diperbarui</string>
     <string name="all_clones_tab">Semua</string>
     <string name="all_clones_title">Semua Clone</string>
@@ -142,6 +142,7 @@
     <string name="all_apps_section">Semua Aplikasi Clone</string>
     <string name="quick_clone_desc">Clone salinan baru</string>
     <string name="clone_index_tag">#%d</string>
+    <string name="clone_badge_label">Clone #%d</string>
     <string name="recent_clone_subtitle">#%1$d · %2$s</string>
     <string name="cloned_count_action">%d× · + Clone</string>
     <string name="stop_all_clones">Hentikan Semua Clone</string>
@@ -152,12 +153,19 @@
     <string name="auto_updated_clones_msg">%d aplikasi clone disinkronkan ke versi terbaru</string>
     <string name="floating_bubble_title">Ikon Mengambang (Quick Switch)</string>
     <string name="floating_bubble_summary">Tampilkan bubble mengambang untuk pindah antar clone/akun dalam 1 tap</string>
+    <string name="floating_bar_hint">Pindah clone 1 tap dari layar mana pun</string>
     <string name="floating_bubble_enabled">Bubble Mengambang diaktifkan</string>
     <string name="floating_bubble_disabled">Bubble Mengambang dimatikan</string>
+    <string name="theme_mode_title">Tampilan</string>
+    <string name="theme_system">Ikuti sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
     <string name="floating_quick_switch_title">Pilih &amp; Pindah Clone</string>
     <string name="floating_go_home">Buka MaxCloner</string>
     <string name="floating_turn_off">Matikan</string>
     <string name="floating_active_badge">Aktif</string>
+    <string name="floating_notification_text">Ketuk bubble untuk ganti clone</string>
+    <string name="floating_bubble_failed">Floating switcher gagal jalan. Cek izin "Tampilkan di atas aplikasi lain".</string>
     <string name="floating_empty_clones">Belum ada aplikasi clone.</string>
     <string name="overlay_perm_dialog_title">Izinkan Tampil di Atas Aplikasi Lain</string>
     <string name="overlay_perm_dialog_message">Agar bubble mengambang bisa tampil saat Anda membuka aplikasi clone, izinkan "Tampil di atas aplikasi lain" untuk MaxCloner.</string>

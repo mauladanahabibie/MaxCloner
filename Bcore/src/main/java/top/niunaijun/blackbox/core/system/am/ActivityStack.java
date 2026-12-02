@@ -8,7 +8,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
-import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
@@ -142,14 +141,6 @@ public class ActivityStack {
 
         
         if (taskRecord == null || taskRecord.needNewTask()) {
-            return startActivityInNewTaskLocked(userId, intent, activityInfo, resultTo, launchModeFlags);
-        }
-
-        ActivityRecord existingTop = taskRecord.getTopActivityRecord();
-        if (!isRecordAlive(existingTop)) {
-            synchronized (mTasks) {
-                mTasks.remove(taskRecord.id);
-            }
             return startActivityInNewTaskLocked(userId, intent, activityInfo, resultTo, launchModeFlags);
         }
 
@@ -383,14 +374,8 @@ public class ActivityStack {
         return "com.maxcloner.LAUNCH_" + userId + "_" + vpid + "_" + nanoStamp;
     }
 
-    public static String buildIsolatedLaunchUriString(int userId, String packageName, int vpid) {
-        String safePkg = packageName != null ? packageName : "unknown";
-        return "maxcloner://instance/" + userId + "/" + safePkg + "/" + vpid;
-    }
-
     public static Intent applyIsolatedLaunchIdentity(Intent shadow, int userId, String packageName, int vpid) {
         shadow.setAction(buildIsolatedLaunchAction(userId, vpid, System.nanoTime()));
-        shadow.setData(Uri.parse(buildIsolatedLaunchUriString(userId, packageName, vpid)));
         return shadow;
     }
 
@@ -617,7 +602,7 @@ public class ActivityStack {
     @SuppressWarnings("deprecation")
     private void synchronizeTasks() {
         List<ActivityManager.RecentTaskInfo> recentTasks =
-                mAms.getRecentTasks(100, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
+                mAms.getRecentTasks(100, 0);
         Map<Integer, TaskRecord> newTasks = new LinkedHashMap<>();
         if (recentTasks != null) {
             for (int i = recentTasks.size() - 1; i >= 0; i--) {
@@ -625,9 +610,6 @@ public class ActivityStack {
                 int resolvedId = resolveRecentTaskId(next);
                 TaskRecord taskRecord = mTasks.get(resolvedId);
                 if (taskRecord == null) {
-                    continue;
-                }
-                if (taskRecord.needNewTask() || !isRecordAlive(taskRecord.getTopActivityRecord())) {
                     continue;
                 }
                 newTasks.put(resolvedId, taskRecord);

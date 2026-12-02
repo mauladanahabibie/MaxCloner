@@ -32,19 +32,13 @@ class MultiCloneSwitchAndUpdateTest {
 
     @Test
     fun isolatedLaunchIdentity_neverCollidesAcrossSamePackageUsers() {
-        val uri0 = ActivityStack.buildIsolatedLaunchUriString(0, "com.muse.app", 0)
-        val uri1 = ActivityStack.buildIsolatedLaunchUriString(1, "com.muse.app", 1)
-        assertNotEquals(uri0, uri1)
-        assertTrue(uri0.startsWith("maxcloner://instance/0/com.muse.app/"))
-        assertTrue(uri1.startsWith("maxcloner://instance/1/com.muse.app/"))
-
         val actionA = ActivityStack.buildIsolatedLaunchAction(0, 0, 100L)
         val actionB = ActivityStack.buildIsolatedLaunchAction(1, 1, 101L)
         assertNotEquals(actionA, actionB)
     }
 
     @Test
-    fun shouldSyncSystemValues_detectsPathVersionAndSplitChanges() {
+    fun shouldSyncSystemValues_detectsPathAndVersionChanges() {
         val base = "/data/app/~~old==/com.app/base.apk"
         val splits = arrayOf("/data/app/~~old==/com.app/split_config.arm64_v8a.apk")
 
@@ -77,8 +71,8 @@ class MultiCloneSwitchAndUpdateTest {
             )
         )
 
-        // Split APKs changed (e.g. dynamic feature or density split added)
-        assertTrue(
+        // Split paths alone never trigger a resync (clone keeps its own copies)
+        assertFalse(
             Settings.shouldSyncSystemValues(
                 base, base,
                 100, 100,
@@ -90,7 +84,7 @@ class MultiCloneSwitchAndUpdateTest {
     }
 
     @Test
-    fun bcoreManifest_isolatesAllProxyTaskAffinitiesAndLauncherActivity() {
+    fun bcoreManifest_isolatesProxyTaskAffinities() {
         val candidates = listOf(
             File("../Bcore/src/main/AndroidManifest.xml"),
             File("Bcore/src/main/AndroidManifest.xml")
@@ -127,9 +121,10 @@ class MultiCloneSwitchAndUpdateTest {
             }
         }
 
-        assertEquals("singleInstance", launcherMode)
-        assertEquals("true", launcherNoHistory)
-        assertEquals("top.niunaijun.blackbox.launcher", launcherAffinity)
+        // LauncherActivity must stay a plain activity: singleInstance/noHistory broke cold starts
+        assertEquals(null, launcherMode)
+        assertEquals(null, launcherNoHistory)
+        assertEquals(null, launcherAffinity)
 
         assertEquals(50, proxyAffinities.size)
         assertEquals(50, proxyAffinities.values.toSet().size)

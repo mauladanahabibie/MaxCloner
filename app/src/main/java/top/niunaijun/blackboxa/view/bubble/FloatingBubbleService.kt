@@ -2,6 +2,10 @@ package top.niunaijun.blackboxa.view.bubble
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -12,7 +16,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -22,6 +28,8 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -38,6 +46,7 @@ import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.view.main.MainActivity
+import top.niunaijun.blackboxa.view.main.ShortcutActivity
 import kotlin.math.abs
 
 /**
@@ -57,11 +66,18 @@ class FloatingBubbleService : Service() {
         bubbleView?.animate()?.alpha(0.75f)?.setDuration(250)?.start()
     }
 
+    // A Service has no theme of its own; layouts that use theme attrs fail to inflate without this.
+    private val themedInflater: LayoutInflater by lazy {
+        LayoutInflater.from(ContextThemeWrapper(this, R.style.Theme_BlackBox))
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // Start foreground immediately so Android 8-15 never kills or throws ForegroundServiceDidNotStartInTimeException.
+        ensureForeground()
         if (!canDrawOverlays(this)) {
             stopSelf()
             return
@@ -69,7 +85,46 @@ class FloatingBubbleService : Service() {
         createBubbleOverlay()
     }
 
+    private fun ensureForeground() {
+        runCatching { startForeground(NOTIFICATION_ID, buildNotification()) }
+            .onFailure { Log.e(TAG, "startForeground failed: ${it.message}") }
+    }
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.floating_bubble_title),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            flags
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_bubble_switch)
+            .setContentTitle(getString(R.string.floating_bubble_title))
+            .setContentText(getString(R.string.floating_notification_text))
+            .setContentIntent(openApp)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setOngoing(true)
+            .build()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForeground()
         if (!AppManager.mBlackBoxLoader.floatingBubbleEnable() || !canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -100,8 +155,11 @@ class FloatingBubbleService : Service() {
 
     @SuppressLint("ClickableViewAccessibility", "InflateParams")
     private fun createBubbleOverlay() {
-        val inflater = LayoutInflater.from(this)
-        val view = inflater.inflate(R.layout.view_floating_bubble, null)
+        val view = runCatching { themedInflater.inflate(R.layout.view_floating_bubble, null) }
+            .getOrElse {
+                failAndStop("inflate bubble", it)
+                return
+            }
 
         val metrics = resources.displayMetrics
         val prefs = getSharedPreferences(PREF_POS, Context.MODE_PRIVATE)
@@ -187,9 +245,15 @@ class FloatingBubbleService : Service() {
             bubbleParams = params
             scheduleIdleDim()
         }.onFailure {
-            Log.e(TAG, "Failed adding floating bubble window: ${it.message}")
-            stopSelf()
+            failAndStop("add bubble window", it)
         }
+    }
+
+    private fun failAndStop(step: String, error: Throwable) {
+        Log.e(TAG, "Floating bubble failed to $step", error)
+        Toast.makeText(applicationContext, R.string.floating_bubble_failed, Toast.LENGTH_LONG).show()
+        AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(false)
+        stopSelf()
     }
 
     private fun animateSnapX(view: View, params: WindowManager.LayoutParams, targetX: Int) {
@@ -223,7 +287,11 @@ class FloatingBubbleService : Service() {
     @SuppressLint("InflateParams")
     private fun showPanelOverlay() {
         if (panelView != null) return
-        val view = LayoutInflater.from(this).inflate(R.layout.view_floating_bubble_panel, null)
+        val view = runCatching { themedInflater.inflate(R.layout.view_floating_bubble_panel, null) }
+            .getOrElse {
+                Log.e(TAG, "Failed inflating quick-switch panel", it)
+                return
+            }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -242,6 +310,16 @@ class FloatingBubbleService : Service() {
         rvClones.layoutManager = LinearLayoutManager(this)
         rvClones.adapter = adapter
 
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
+        view.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                removePanelOverlay()
+                true
+            } else {
+                false
+            }
+        }
         view.setOnClickListener { removePanelOverlay() }
         view.findViewById<View>(R.id.btnCloseFloatingPanel).setOnClickListener { removePanelOverlay() }
         view.findViewById<View>(R.id.btnFloatingGoHome).setOnClickListener {
@@ -260,6 +338,7 @@ class FloatingBubbleService : Service() {
         runCatching {
             windowManager.addView(view, params)
             panelView = view
+            view.requestFocus()
         }.onFailure {
             Log.e(TAG, "Failed adding quick-switch panel: ${it.message}")
             return
@@ -328,15 +407,20 @@ class FloatingBubbleService : Service() {
     }
 
     private fun launchClone(app: AppInfo) {
-        serviceScope.launch(Dispatchers.IO) {
-            val core = BlackBoxCore.get()
-            if (core.waitForServicesAvailable(2500L)) {
-                val launched = runCatching { core.launchApk(app.packageName, app.userId) }.getOrDefault(false)
-                if (launched) {
-                    RecentClonesStore.recordClone(applicationContext, app.userId, app.packageName)
-                }
-            }
+        // Launch via ShortcutActivity so Android 10-15 / HyperOS allows bringing the target task forward
+        // using the service's SYSTEM_ALERT_WINDOW BAL exemption rather than background moveTaskToFront.
+        val launchIntent = Intent(this, ShortcutActivity::class.java).apply {
+            action = ShortcutActivity.ACTION_LAUNCH_CLONE
+            putExtra(ShortcutActivity.EXTRA_PKG, app.packageName)
+            putExtra(ShortcutActivity.EXTRA_USER_ID, app.userId)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
         }
+        runCatching { startActivity(launchIntent) }
+            .onFailure { Log.e(TAG, "Failed launching clone from bubble: ${it.message}") }
     }
 
     private inner class QuickSwitchAdapter(
@@ -353,7 +437,7 @@ class FloatingBubbleService : Service() {
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_floating_clone, parent, false)
+            val v = themedInflater.inflate(R.layout.item_floating_clone, parent, false)
             return VH(v)
         }
 
@@ -392,6 +476,8 @@ class FloatingBubbleService : Service() {
         private const val PREF_POS = "FloatingBubblePos"
         private const val KEY_X = "pos_x"
         private const val KEY_Y = "pos_y"
+        private const val CHANNEL_ID = "floating_switcher"
+        private const val NOTIFICATION_ID = 7301
 
         fun canDrawOverlays(context: Context): Boolean {
             return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
@@ -408,7 +494,8 @@ class FloatingBubbleService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, FloatingBubbleService::class.java)
-            runCatching { context.startService(intent) }
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+                .onFailure { Log.e(TAG, "Could not start floating bubble: ${it.message}") }
         }
 
         fun stop(context: Context) {

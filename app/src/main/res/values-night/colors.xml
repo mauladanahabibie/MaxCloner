@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- MaxCloner Clean Utility Palette (Dark Mode - Neutral Charcoal-Graphite) -->
+    <color name="mc_brand_blue">#2563EB</color>
+    <color name="mc_brand_green">#4ADE80</color>
+
+    <color name="mc_bg">#121417</color>
+    <color name="mc_surface">#181B20</color>
+    <color name="mc_surface_card">#1E2229</color>
+    <color name="mc_surface_card_elevated">#262B34</color>
+    <color name="mc_surface_sheet">#1B1F26</color>
+    <color name="mc_outline">#737D8E</color>
+    <color name="mc_outline_subtle">#2A303B</color>
+
+    <!-- Primary & Secondary Accents -->
+    <color name="mc_primary">#60A5FA</color>
+    <color name="mc_on_primary">#FFFFFF</color>
+    <color name="mc_primary_container">#1E3A5F</color>
+    <color name="mc_on_primary_container">#DBEAFE</color>
+
+    <color name="mc_secondary">#2DD4BF</color>
+    <color name="mc_on_secondary">#042F2E</color>
+    <color name="mc_secondary_container">#133836</color>
+    <color name="mc_on_secondary_container">#CCFBF1</color>
+
+    <!-- Semantic Status -->
+    <color name="mc_success">#4ADE80</color>
+    <color name="mc_success_container">#143321</color>
+    <color name="mc_on_success_container">#DCFCE7</color>
+
+    <color name="mc_warning">#FBBF24</color>
+    <color name="mc_warning_container">#38280F</color>
+    <color name="mc_on_warning_container">#FEF3C7</color>
+
+    <color name="mc_danger">#F87171</color>
+    <color name="mc_danger_container">#3B181B</color>
+    <color name="mc_on_danger">#450A0A</color>
+
+    <!-- Text Hierarchy (WCAG AA >= 4.5:1 verified on bg, surface, and card) -->
+    <color name="mc_text_primary">#F3F4F6</color>
+    <color name="mc_text_secondary">#B0B7C3</color>
+    <color name="mc_text_muted">#949CA9</color>
+
+    <!-- Ripple & Highlight Overlays -->
+    <color name="mc_ripple">#2960A5FA</color>
+    <color name="mc_action_highlight_border">#3B82F6</color>
+
+</resources>

@@ -529,9 +529,6 @@
         <activity
             android:name=".app.LauncherActivity"
             android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:noHistory="true"
-            android:taskAffinity="top.niunaijun.blackbox.launcher"
             android:theme="@style/LauncherTheme" />
 
         <service

@@ -223,10 +223,8 @@ public class Settings {
         if (hostVersionCode != currentVersionCode) {
             return true;
         }
-        if (!Objects.equals(hostVersionName, currentVersionName)) {
-            return true;
-        }
-        return !Arrays.equals(liveSplits, cachedSplits);
+        // Split paths are not compared: the clone keeps its own copies, so they never match the host's.
+        return !Objects.equals(hostVersionName, currentVersionName);
     }
 
     public static boolean shouldSyncSystemPackage(BPackage currentPkg, PackageInfo hostInfo) {
@@ -278,7 +276,6 @@ public class Settings {
             BProcessManagerService.get().killAllByPackageName(packageName);
             BPackageManagerService.get().onPackageUninstalled(packageName, true, BUserHandle.USER_ALL);
             Slog.d(TAG, "bad Package: " + packageName);
-            packageSettingsIn.recycle();
             return false;
         } finally {
             packageSettingsIn.recycle();

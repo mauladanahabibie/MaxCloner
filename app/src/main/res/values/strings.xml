@@ -134,7 +134,7 @@
     <string name="shortcut_perm_dialog_title">Enable Home Screen Shortcuts</string>
     <string name="shortcut_perm_dialog_message">Your phone currently blocks MaxCloner from adding icons to the Home Screen. Open Other permissions → Home screen shortcuts → Always allow, then try again.</string>
     <string name="open_permission_settings">Open Permissions</string>
-    <string name="shortcut_sent_toast">Pin request sent for %s — check your Home Screen</string>
+    <string name="shortcut_sent_toast">Pin request sent for %s. Check your Home Screen</string>
     <string name="shortcut_updated_toast">Home Screen icon updated for %s</string>
     <string name="all_clones_tab">All</string>
     <string name="all_clones_title">All Clones</string>
@@ -142,6 +142,7 @@
     <string name="all_apps_section">Cloned Apps</string>
     <string name="quick_clone_desc">Clone another copy</string>
     <string name="clone_index_tag">#%d</string>
+    <string name="clone_badge_label">Clone #%d</string>
     <string name="recent_clone_subtitle">#%1$d · %2$s</string>
     <string name="cloned_count_action">%d× · + Clone</string>
     <string name="stop_all_clones">Stop All Clones</string>
@@ -152,12 +153,19 @@
     <string name="auto_updated_clones_msg">Synced %d cloned app(s) to latest version</string>
     <string name="floating_bubble_title">Floating Quick Switcher</string>
     <string name="floating_bubble_summary">Show a floating bubble over cloned apps to switch accounts or apps in 1 tap</string>
+    <string name="floating_bar_hint">Switch clones in 1 tap from anywhere</string>
     <string name="floating_bubble_enabled">Floating Quick Switcher enabled</string>
     <string name="floating_bubble_disabled">Floating Quick Switcher disabled</string>
+    <string name="theme_mode_title">Appearance</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="floating_quick_switch_title">Quick Switch Clone</string>
     <string name="floating_go_home">MaxCloner Home</string>
     <string name="floating_turn_off">Turn Off</string>
     <string name="floating_active_badge">Active</string>
+    <string name="floating_notification_text">Tap the bubble to switch clones</string>
+    <string name="floating_bubble_failed">Floating switcher could not start. Check the "Display over other apps" permission.</string>
     <string name="floating_empty_clones">No cloned apps yet. Open MaxCloner to clone an app.</string>
     <string name="overlay_perm_dialog_title">Allow Display Over Other Apps</string>
     <string name="overlay_perm_dialog_message">To show the floating quick-switcher bubble while inside cloned apps, allow "Display over other apps" permission for MaxCloner.</string>

@@ -3,6 +3,7 @@ package top.niunaijun.blackboxa.view.main
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.app.BActivityThread
@@ -21,6 +22,20 @@ class BlackBoxLoader {
     private var mUseVpnNetwork by AppSharedPreferenceDelegate(App.getContext(), false)
     private var mDisableFlagSecure by AppSharedPreferenceDelegate(App.getContext(), false)
     private var mFloatingBubbleEnable by AppSharedPreferenceDelegate(App.getContext(), false)
+    private var mThemeMode by AppSharedPreferenceDelegate(App.getContext(), AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+
+    fun themeMode(): Int {
+        return runCatching { mThemeMode }.getOrDefault(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+    }
+
+    fun setThemeMode(mode: Int) {
+        runCatching {
+            this.mThemeMode = mode
+            AppCompatDelegate.setDefaultNightMode(mode)
+        }.onFailure {
+            Log.e(TAG, "Error setting themeMode: ${it.message}")
+        }
+    }
 
     fun floatingBubbleEnable(): Boolean {
         return try {

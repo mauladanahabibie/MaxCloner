@@ -3,74 +3,26 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="5dp">
+    android:paddingBottom="8dp">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_app_card"
-        android:paddingHorizontal="8dp"
-        android:paddingTop="8dp"
+        android:background="@drawable/bg_list_card"
+        android:gravity="center_vertical"
+        android:minHeight="72dp"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="4dp"
         android:paddingBottom="10dp">
-
-        <LinearLayout
-            android:id="@+id/topBadges"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <TextView
-                android:id="@+id/tvCloneBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_pill_muted"
-                android:fontFamily="@font/jetbrains_mono"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="2dp"
-                android:textColor="@color/mc_text_secondary"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <ImageView
-                android:id="@+id/ivPinnedBadge"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_pill_success"
-                android:contentDescription="@string/shortcut_already_on_home"
-                android:padding="3dp"
-                android:src="@drawable/ic_home_pin"
-                android:visibility="gone"
-                app:tint="@color/mc_success" />
-
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/ivMore"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_more"
-            android:padding="4dp"
-            android:src="@drawable/ic_more_vert"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:tint="@color/mc_text_secondary" />
 
         <FrameLayout
             android:id="@+id/iconContainer"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_marginTop="24dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@drawable/bg_icon_container"
-            android:padding="6dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            android:padding="5dp">
 
             <ImageView
                 android:id="@+id/icon"
@@ -81,67 +33,78 @@
 
             <com.othershe.cornerlabelview.CornerLabelView
                 android:id="@+id/cornerLabel"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:layout_gravity="top|start"
                 android:visibility="invisible"
                 app:bg_color="@color/mc_brand_blue"
                 app:position="left_top"
-                app:side_length="20dp"
+                app:side_length="18dp"
                 app:text="XP"
                 app:text_color="@color/mc_on_primary"
                 app:text_size="8sp" />
 
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/name"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:ellipsize="end"
-            android:fontFamily="@font/inter"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textColor="@color/mc_text_primary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/iconContainer" />
-
-        <LinearLayout
-            android:id="@+id/btnQuickClone"
-            android:layout_width="0dp"
-            android:layout_height="28dp"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_quick_clone_btn"
-            android:contentDescription="@string/quick_clone_desc"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="8dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/name">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_add"
-                app:tint="@color/mc_on_primary_container" />
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:id="@+id/name"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="@string/clone_action"
-                android:textColor="@color/mc_on_primary_container"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/mc_text_primary"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tvCloneBadge"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/mc_text_secondary"
+                android:textSize="13sp" />
+
+            <ImageView
+                android:id="@+id/ivPinnedBadge"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:contentDescription="@null"
+                android:visibility="gone" />
 
         </LinearLayout>
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        <ImageButton
+            android:id="@+id/btnQuickClone"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/quick_clone_desc"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_copy_plus"
+            app:tint="@color/mc_primary" />
+
+        <ImageButton
+            android:id="@+id/ivMore"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_more"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_more_vert"
+            app:tint="@color/mc_text_secondary" />
+
+    </LinearLayout>
 
 </FrameLayout>

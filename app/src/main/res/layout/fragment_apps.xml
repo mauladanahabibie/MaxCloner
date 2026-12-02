@@ -64,8 +64,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="false"
-                android:paddingHorizontal="11dp"
-                android:paddingTop="8dp"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="12dp"
                 android:scrollbars="none" />
 
         </LinearLayout>
@@ -95,18 +95,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:fontFamily="@font/space_grotesk"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:textColor="@color/mc_text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textSize="18sp" />
 
         <TextView
             android:id="@+id/tvEmptySubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:fontFamily="@font/inter"
             android:gravity="center"
             android:lineSpacingExtra="4dp"
             android:text="@string/empty_space_subtitle"
@@ -123,7 +121,7 @@
             android:textAllCaps="false"
             android:textColor="@color/mc_on_primary"
             app:backgroundTint="@color/mc_brand_blue"
-            app:cornerRadius="14dp"
+            app:cornerRadius="10dp"
             app:icon="@drawable/ic_add"
             app:iconTint="@color/mc_on_primary" />
 

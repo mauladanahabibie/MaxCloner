@@ -51,10 +51,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:fontFamily="@font/jetbrains_mono"
                 android:maxLines="1"
                 android:textColor="@color/mc_text_muted"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
         </LinearLayout>
 

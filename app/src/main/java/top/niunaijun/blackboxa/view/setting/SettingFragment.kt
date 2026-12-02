@@ -3,9 +3,11 @@ package top.niunaijun.blackboxa.view.setting
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
@@ -59,6 +61,7 @@ class SettingFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
         initHomeShortcuts()
+        initThemePreference()
         initBackupAndRestore()
         initGms()
 
@@ -123,6 +126,38 @@ class SettingFragment : PreferenceFragmentCompat() {
                     true
                 }
             }
+        }
+    }
+
+    private fun initThemePreference() {
+        val pref = findPreference<Preference>("theme_mode") ?: return
+        val modes = intArrayOf(
+            AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+            AppCompatDelegate.MODE_NIGHT_NO,
+            AppCompatDelegate.MODE_NIGHT_YES
+        )
+        val labels = arrayOf(
+            getString(R.string.theme_system),
+            getString(R.string.theme_light),
+            getString(R.string.theme_dark)
+        )
+        val updateSummary = {
+            val idx = modes.indexOf(AppManager.mBlackBoxLoader.themeMode()).coerceAtLeast(0)
+            pref.summary = labels[idx]
+        }
+        updateSummary()
+        pref.setOnPreferenceClickListener {
+            val currentIdx = modes.indexOf(AppManager.mBlackBoxLoader.themeMode()).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.theme_mode_title)
+                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                    AppManager.mBlackBoxLoader.setThemeMode(modes[which])
+                    updateSummary()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            true
         }
     }
 

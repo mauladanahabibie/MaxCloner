@@ -21,6 +21,10 @@
             app:summary="@string/floating_bubble_summary"
             app:title="@string/floating_bubble_title" />
 
+        <Preference
+            android:key="theme_mode"
+            android:title="@string/theme_mode_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/category_backup_restore">

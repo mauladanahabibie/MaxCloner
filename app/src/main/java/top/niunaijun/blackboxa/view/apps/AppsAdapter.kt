@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import cbfg.rvadapter.RVHolder
 import cbfg.rvadapter.RVHolderFactory
 import top.niunaijun.blackboxa.R
+import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.ItemAppBinding
 import top.niunaijun.blackboxa.util.ShortcutUtil
@@ -57,26 +58,27 @@ class AppsAdapter(
         override fun setContent(item: AppInfo, isSelected: Boolean, payload: Any?) {
             currentItem = item
             try {
+                val ctx = itemView.context
                 setIconSafely(item.icon, item.packageName)
                 binding.name.text = item.name.ifBlank { item.packageName }
                 binding.cornerLabel.visibility = if (item.isXpModule) View.VISIBLE else View.INVISIBLE
 
-                if (showCloneBadgeAlways || item.totalClones > 1) {
-                    binding.tvCloneBadge.visibility = View.VISIBLE
-                    binding.tvCloneBadge.text = itemView.context.getString(
-                        R.string.clone_index_tag,
-                        item.cloneIndex
-                    )
+                val isPinned = ShortcutUtil.isShortcutPinned(ctx, item.userId, item.packageName)
+                val metaParts = mutableListOf<String>()
+                if (showCloneBadgeAlways) {
+                    metaParts.add(AppManager.getSpaceDisplayName(item.userId))
+                    if (item.totalClones > 1) {
+                        metaParts.add(ctx.getString(R.string.clone_index_tag, item.cloneIndex))
+                    }
                 } else {
-                    binding.tvCloneBadge.visibility = View.GONE
+                    metaParts.add(ctx.getString(R.string.clone_badge_label, item.cloneIndex))
                 }
-
-                val isPinned = ShortcutUtil.isShortcutPinned(
-                    itemView.context,
-                    item.userId,
-                    item.packageName
-                )
-                binding.ivPinnedBadge.visibility = if (isPinned) View.VISIBLE else View.GONE
+                if (isPinned) {
+                    metaParts.add(ctx.getString(R.string.shortcut_already_on_home))
+                }
+                binding.tvCloneBadge.visibility = View.VISIBLE
+                binding.tvCloneBadge.text = metaParts.joinToString(" · ")
+                binding.ivPinnedBadge.visibility = View.GONE
             } catch (e: Exception) {
                 Log.e(TAG, "Error setting content for ${item.packageName}: ${e.message}")
                 setSafeDefaults()

@@ -26,3 +26,11 @@
 -keep class android.** {*; }
 -keep class com.android.** {*; }
 
+
+# Hidden-API reflection stubs are resolved by name at runtime.
+-keep class black.** { *; }
+-keep interface black.** { *; }
+-keep class me.weishu.** { *; }
+-keep class top.niunaijun.blackreflection.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn black.**

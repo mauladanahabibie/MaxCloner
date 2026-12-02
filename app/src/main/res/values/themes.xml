@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <style name="Theme.BlackBox" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.BlackBox" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/mc_primary</item>
         <item name="colorOnPrimary">@color/mc_on_primary</item>
         <item name="colorPrimaryContainer">@color/mc_primary_container</item>
@@ -18,7 +18,7 @@
         <item name="colorSurfaceContainerLow">@color/mc_surface</item>
         <item name="colorSurfaceContainer">@color/mc_surface_card</item>
         <item name="colorSurfaceContainerHigh">@color/mc_surface_card_elevated</item>
-        <item name="colorSurfaceContainerHighest">#334155</item>
+        <item name="colorSurfaceContainerHighest">@color/mc_surface_card_elevated</item>
         <item name="colorOnSurface">@color/mc_text_primary</item>
         <item name="colorOnSurfaceVariant">@color/mc_text_secondary</item>
         <item name="colorOutline">@color/mc_outline</item>
@@ -34,14 +34,14 @@
         <item name="actionMenuTextColor">@color/mc_primary</item>
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
 
-        <item name="fontFamily">@font/inter</item>
-        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">sans-serif</item>
+        <item name="android:fontFamily">sans-serif</item>
 
         <item name="materialAlertDialogTheme">@style/Zenith.AlertDialog</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.MaxCloner.BottomSheetDialog</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
 
-        <!-- MaterialDialogs 3.3.0 dark theme tokens -->
+        <!-- MaterialDialogs 3.3.0 theme tokens -->
         <item name="md_background_color">@color/mc_surface_sheet</item>
         <item name="md_color_title">@color/mc_text_primary</item>
         <item name="md_color_content">@color/mc_text_secondary</item>
@@ -49,7 +49,7 @@
         <item name="md_corner_radius">20dp</item>
     </style>
 
-    <style name="ToolBarColorStyle" parent="ThemeOverlay.Material3.Dark.ActionBar">
+    <style name="ToolBarColorStyle" parent="ThemeOverlay.Material3.ActionBar">
         <item name="actionMenuTextColor">@color/mc_primary</item>
         <item name="colorControlNormal">@color/mc_text_primary</item>
         <item name="android:textColorPrimary">@color/mc_text_primary</item>
@@ -57,13 +57,13 @@
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 
-    <style name="WelcomeTheme" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="WelcomeTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/zenith_boot_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <style name="Theme.MaxCloner.ShortcutLaunch" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.MaxCloner.ShortcutLaunch" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/mc_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -83,8 +83,8 @@
 
     <style name="ShapeAppearance.MaxCloner.BottomSheet" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">24dp</item>
-        <item name="cornerSizeTopRight">24dp</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
     </style>
@@ -117,37 +117,36 @@
         <item name="chipBackgroundColor">@color/bg_space_chip_selector</item>
         <item name="chipStrokeColor">@color/stroke_space_chip_selector</item>
         <item name="chipStrokeWidth">1dp</item>
-        <item name="chipCornerRadius">20dp</item>
+        <item name="chipCornerRadius">8dp</item>
         <item name="checkedIconVisible">false</item>
         <item name="android:textColor">@color/text_space_chip_selector</item>
         <item name="android:textSize">13sp</item>
-        <item name="chipMinHeight">36dp</item>
+        <item name="chipMinHeight">40dp</item>
         <item name="ensureMinTouchTargetSize">true</item>
         <item name="chipStartPadding">12dp</item>
         <item name="chipEndPadding">12dp</item>
     </style>
 
     <style name="Zenith.Display" parent="TextAppearance.Material3.HeadlineLarge">
-        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/mc_text_primary</item>
         <item name="android:letterSpacing">-0.02</item>
     </style>
 
     <style name="Zenith.Headline" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/mc_text_primary</item>
     </style>
 
     <style name="Zenith.Body" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/mc_text_primary</item>
     </style>
 
     <style name="Zenith.LabelMono" parent="TextAppearance.Material3.LabelSmall">
-        <item name="android:fontFamily">@font/jetbrains_mono</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/mc_text_secondary</item>
         <item name="android:textSize">11sp</item>
-        <item name="android:letterSpacing">0.03</item>
     </style>
 
     <style name="Zenith.LabelMono.Cyan">
@@ -156,11 +155,11 @@
 
     <style name="Zenith.Fab.Chamfered" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">16dp</item>
+        <item name="cornerSize">12dp</item>
     </style>
 
     <style name="Zenith.Toolbar.Title" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/mc_text_primary</item>
         <item name="android:textSize">20sp</item>

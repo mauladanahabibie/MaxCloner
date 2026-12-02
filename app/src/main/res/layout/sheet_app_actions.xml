@@ -51,11 +51,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:fontFamily="@font/space_grotesk"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:textColor="@color/mc_text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:textSize="18sp" />
 
             <TextView
                 android:id="@+id/tvSheetPackage"
@@ -63,10 +62,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:fontFamily="@font/jetbrains_mono"
                 android:maxLines="1"
                 android:textColor="@color/mc_text_muted"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -334,6 +332,14 @@
             android:contentDescription="@null"
             android:src="@drawable/ic_uninstall"
             app:tint="@color/mc_danger" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/app_remove"
+            android:textColor="@color/mc_danger"
+            android:textSize="15sp" />
 
     </LinearLayout>
 

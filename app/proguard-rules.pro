@@ -51,3 +51,8 @@
     @top.niunaijun.blackreflection.annotation.BConstructor.* <methods>;
     @top.niunaijun.blackreflection.annotation.BConstructorNotProcess.* <methods>;
 }
+-keep interface black.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+# The virtual engine leans on reflection and JNI everywhere; inlining or merging breaks it.
+-dontoptimize
+-dontobfuscate

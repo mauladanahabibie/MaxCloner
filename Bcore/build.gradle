@@ -26,8 +26,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // The app module runs R8 once with consumer-rules.pro; shrinking here only risks stripping reflection stubs.
+            minifyEnabled false
         }
     }
 
