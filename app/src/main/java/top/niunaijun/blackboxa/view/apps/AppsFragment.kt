@@ -32,12 +32,15 @@ import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.InjectionUtil
 import top.niunaijun.blackboxa.util.NetworkIpChecker
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.ShortcutUtil
 import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.base.LoadingActivity
 import top.niunaijun.blackboxa.view.main.MainActivity
+import top.niunaijun.blackboxa.view.web.WebCloneActivity
 
 class AppsFragment : Fragment() {
 
@@ -140,7 +143,7 @@ class AppsFragment : Fragment() {
         )
 
         viewBinding.btnCloneFirst.setOnClickListener {
-            (activity as? MainActivity)?.openAppChooserForCurrentSpace()
+            (activity as? MainActivity)?.showCloneTypeChooser()
         }
 
         syncFilterBarButtons()
@@ -448,6 +451,15 @@ class AppsFragment : Fragment() {
 
     private fun promptQuickClone(info: AppInfo) {
         val ctx = context ?: return
+        if (WebCloneStore.isWebClonePackage(info.packageName)) {
+            val baseDomain = info.originalName.ifBlank { info.name }
+            val suggested = "$baseDomain ${info.totalClones + 1}"
+            (activity as? MainActivity)?.showCreateWebCloneDialog(
+                prefillUrl = info.sourceDir,
+                prefillName = suggested
+            )
+            return
+        }
         val nextUserId = (activity as? MainActivity)?.getNextCloneTargetUserId(info.packageName)
             ?: (info.userId + 1)
         val targetSpaceName = AppManager.getSpaceDisplayName(nextUserId)
@@ -485,6 +497,11 @@ class AppsFragment : Fragment() {
         val applyNewName: (String?) -> Unit = { chosen ->
             CloneMetadataStore.setCustomLabel(ctx, info.userId, info.packageName, chosen)
             val resolved = chosen?.trim()?.takeIf { it.isNotEmpty() } ?: info.originalName
+            if (WebCloneStore.isWebClonePackage(info.packageName)) {
+                WebCloneStore.getProfileByPackage(ctx, info.packageName)?.let { profile ->
+                    WebCloneStore.updateProfile(ctx, profile.copy(name = resolved))
+                }
+            }
             ShortcutUtil.updatePinnedShortcutLabelIfPresent(ctx, info.userId, info, resolved)
             (activity as? MainActivity)?.refreshAllFragments()
             showStatusSnackbar(getString(R.string.rename_clone_saved, resolved))
@@ -537,11 +554,13 @@ class AppsFragment : Fragment() {
         sheetBinding.ivSheetIcon.setImageDrawable(
             info.icon ?: ContextCompat.getDrawable(ctx, R.drawable.ic_brand_logo)
         )
+        val isWebClone = WebCloneStore.isWebClonePackage(info.packageName)
         sheetBinding.tvSheetAppName.text = info.name
-        sheetBinding.tvSheetPackage.text = if (info.name != info.originalName && info.originalName.isNotBlank()) {
-            "${info.originalName} · ${info.packageName}"
-        } else {
-            info.packageName
+        sheetBinding.tvSheetPackage.text = when {
+            isWebClone -> info.sourceDir
+            info.name != info.originalName && info.originalName.isNotBlank() ->
+                "${info.originalName} · ${info.packageName}"
+            else -> info.packageName
         }
         sheetBinding.tvSheetSpace.text = AppManager.getSpaceDisplayName(appUserId)
 
@@ -595,12 +614,19 @@ class AppsFragment : Fragment() {
             }
         }
 
-        val nextUserId = (activity as? MainActivity)?.getNextCloneTargetUserId(info.packageName)
-            ?: (appUserId + 1)
-        sheetBinding.tvCloneNextSubtitle.text = getString(
-            R.string.clone_to_next_space_subtitle,
-            AppManager.getSpaceDisplayName(nextUserId)
-        )
+        sheetBinding.rowCloneNotifications.visibility = if (isWebClone) View.GONE else View.VISIBLE
+        sheetBinding.actionExportClone.visibility = if (isWebClone) View.GONE else View.VISIBLE
+        sheetBinding.actionStop.visibility = if (isWebClone) View.GONE else View.VISIBLE
+        if (isWebClone) {
+            sheetBinding.tvCloneNextSubtitle.text = info.originalName
+        } else {
+            val nextUserId = (activity as? MainActivity)?.getNextCloneTargetUserId(info.packageName)
+                ?: (appUserId + 1)
+            sheetBinding.tvCloneNextSubtitle.text = getString(
+                R.string.clone_to_next_space_subtitle,
+                AppManager.getSpaceDisplayName(nextUserId)
+            )
+        }
 
         sheetBinding.actionAddHome.setOnClickListener {
             dialog.dismiss()
@@ -677,6 +703,16 @@ class AppsFragment : Fragment() {
         if (!bypassVpnGuard && ctx != null && info.requireVpn && !NetworkIpChecker.isVpnActive(ctx)) {
             NetworkUiHelper.showVpnGuardPrompt(ctx, info) {
                 launchApp(info, bypassVpnGuard = true)
+            }
+            return
+        }
+        if (WebCloneStore.isWebClonePackage(info.packageName) && ctx != null) {
+            val profile = WebCloneStore.getProfileByPackage(ctx, info.packageName)
+            if (profile != null) {
+                RecentClonesStore.recordClone(ctx, info.userId, info.packageName)
+                WebCloneActivity.launch(ctx, profile)
+            } else {
+                toast(R.string.start_fail)
             }
             return
         }

@@ -278,6 +278,11 @@ object ShortcutUtil {
                 val showBadge = binding.switchShowBadge.isChecked
                 if (!chosenLabel.isNullOrEmpty()) {
                     CloneMetadataStore.setCustomLabel(context, userId, info.packageName, chosenLabel)
+                    if (WebCloneStore.isWebClonePackage(info.packageName)) {
+                        WebCloneStore.getProfileByPackage(context, info.packageName)?.let { prof ->
+                            WebCloneStore.updateProfile(context, prof.copy(name = chosenLabel))
+                        }
+                    }
                 }
                 val result = requestAutoPinShortcut(
                     context = context,
@@ -415,6 +420,9 @@ object ShortcutUtil {
     }
 
     fun loadClonedAppInfo(context: Context, packageName: String, userId: Int): AppInfo? {
+        if (WebCloneStore.isWebClonePackage(packageName)) {
+            return WebCloneStore.toAppInfoList(context).firstOrNull { it.packageName == packageName }
+        }
         return try {
             val bAppInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, 0, userId)
             val pm = context.packageManager

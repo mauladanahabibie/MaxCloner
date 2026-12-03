@@ -23,6 +23,7 @@ import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.MemoryManager
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.ShortcutUtil
+import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.util.getString
 
 class AppsRepository {
@@ -259,6 +260,12 @@ class AppsRepository {
                 }
             }
 
+            val webClones = WebCloneStore.toAppInfoList(ctx, ALL_USERS_ID)
+            for (webInfo in webClones) {
+                rawItems.add(webInfo)
+                lookupMap[webInfo.userId to webInfo.packageName] = webInfo
+            }
+
             val groupedSorted = rawItems.sortedWith(
                 compareBy<AppInfo> { it.name.lowercase(Locale.getDefault()) }
                     .thenBy { it.cloneIndex }
@@ -304,8 +311,9 @@ class AppsRepository {
             val sortList = sortListData?.split(",")?.filter { it.isNotBlank() }
 
             val applicationList = fetchAppsForUserWithRetry(blackBoxCore, userId)
+            val webClonesForUser = WebCloneStore.toAppInfoList(App.getContext(), userId)
             if (applicationList == null) {
-                appsLiveData.postValue(emptyList())
+                appsLiveData.postValue(webClonesForUser)
                 recentLiveData?.postValue(emptyList())
                 return
             }
@@ -366,6 +374,7 @@ class AppsRepository {
                 }
             }
 
+            appInfoList.addAll(webClonesForUser)
             appsLiveData.postValue(appInfoList)
             recentLiveData?.postValue(emptyList())
         } catch (e: Exception) {
@@ -522,6 +531,19 @@ class AppsRepository {
         outcomeLiveData: MutableLiveData<InstallOutcome?>
     ) {
         try {
+            if (WebCloneStore.isWebClonePackage(packageName)) {
+                WebCloneStore.deleteProfile(App.getContext(), WebCloneStore.extractId(packageName))
+                outcomeLiveData.postValue(
+                    InstallOutcome(
+                        success = true,
+                        message = getString(R.string.uninstall_success),
+                        packageName = packageName,
+                        userId = userID,
+                        isInstallAction = false
+                    )
+                )
+                return
+            }
             BlackBoxCore.get().uninstallPackageAsUser(packageName, userID)
             ShortcutUtil.disableShortcut(App.getContext(), userID, packageName)
             RecentClonesStore.removeClone(App.getContext(), userID, packageName)
@@ -570,6 +592,19 @@ class AppsRepository {
         outcomeLiveData: MutableLiveData<InstallOutcome?>
     ) {
         try {
+            if (WebCloneStore.isWebClonePackage(packageName)) {
+                WebCloneStore.clearProfileSession(App.getContext(), WebCloneStore.extractId(packageName))
+                outcomeLiveData.postValue(
+                    InstallOutcome(
+                        success = true,
+                        message = getString(R.string.clear_success),
+                        packageName = packageName,
+                        userId = userID,
+                        isInstallAction = false
+                    )
+                )
+                return
+            }
             BlackBoxCore.get().clearPackage(packageName, userID)
             outcomeLiveData.postValue(
                 InstallOutcome(

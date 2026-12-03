@@ -244,6 +244,22 @@
     <string name="floating_ip_tap_check">Ketuk untuk cek IP</string>
     <string name="badge_vpn_guard">VPN Guard</string>
     <string name="badge_proxy">Proxy</string>
+
+    <!-- Clone Website Terisolasi (Multi Akun Web) -->
+    <string name="choose_clone_type_title">Mau clone apa?</string>
+    <string name="clone_android_app_option">Clone Aplikasi Android</string>
+    <string name="clone_website_option">Clone Website (Multi Akun)</string>
+    <string name="create_web_clone_title">Clone Website</string>
+    <string name="web_url_hint">URL Website (mis. instagram.com)</string>
+    <string name="web_desktop_mode">Mode situs desktop</string>
+    <string name="web_desktop_mode_on">Mode desktop aktif</string>
+    <string name="web_desktop_mode_off">Mode mobile aktif</string>
+    <string name="web_url_invalid">Masukkan alamat website yang valid</string>
+    <string name="web_slots_full">Batas maksimal 20 website clone tercapai. Hapus website clone yang tidak dipakai dulu.</string>
+    <string name="web_clone_created">Website clone %s berhasil dibuat</string>
+    <string name="web_back">Tutup</string>
+    <string name="web_reload">Muat ulang</string>
+    <string name="web_downloading">Mengunduh %s…</string>
     <string name="floating_quick_switch_title">Pilih &amp; Pindah Clone</string>
     <string name="floating_go_home">Buka MaxCloner</string>
     <string name="floating_turn_off">Matikan</string>

@@ -35,10 +35,13 @@ import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.data.AppsRepository
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogRenameSpaceBinding
+import top.niunaijun.blackboxa.databinding.DialogWebCloneBinding
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
 import top.niunaijun.blackboxa.view.base.LoadingActivity
@@ -47,6 +50,7 @@ import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 import top.niunaijun.blackboxa.view.list.ListActivity
 import top.niunaijun.blackboxa.view.setting.SettingActivity
+import top.niunaijun.blackboxa.view.web.WebCloneActivity
 
 class MainActivity : LoadingActivity() {
 
@@ -290,7 +294,7 @@ class MainActivity : LoadingActivity() {
                         runCatching {
                             BlackBoxCore.get().getInstalledApplications(0, user.id).size
                         }.getOrDefault(0)
-                    }
+                    } + WebCloneStore.getAllProfiles(this).size
                 }
                 if (totalCount > 0) {
                     getString(R.string.space_chip_with_count, allLabel, totalCount)
@@ -304,7 +308,7 @@ class MainActivity : LoadingActivity() {
                     cachedCount
                 } else {
                     runCatching { BlackBoxCore.get().getInstalledApplications(0, userId).size }
-                        .getOrDefault(0)
+                        .getOrDefault(0) + WebCloneStore.getAllProfiles(this).count { it.userId == userId }
                 }
                 if (liveCount > 0) {
                     getString(R.string.space_chip_with_count, spaceName, liveCount)
@@ -385,8 +389,111 @@ class MainActivity : LoadingActivity() {
 
     private fun initFab() {
         viewBinding.fab.setOnClickListener {
-            openAppChooserForCurrentSpace()
+            showCloneTypeChooser()
         }
+    }
+
+    fun showCloneTypeChooser() {
+        val options = arrayOf(
+            getString(R.string.clone_android_app_option),
+            getString(R.string.clone_website_option)
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.choose_clone_type_title)
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    openAppChooserForCurrentSpace()
+                } else {
+                    showCreateWebCloneDialog()
+                }
+            }
+            .show()
+    }
+
+    fun showCreateWebCloneDialog(
+        prefillUrl: String? = null,
+        prefillName: String? = null
+    ) {
+        val dialogBinding = DialogWebCloneBinding.inflate(layoutInflater)
+        if (!prefillUrl.isNullOrBlank()) {
+            dialogBinding.etWebCloneUrl.setText(prefillUrl)
+        }
+        if (!prefillName.isNullOrBlank()) {
+            dialogBinding.etWebCloneName.setText(prefillName)
+            dialogBinding.etWebCloneName.selectAll()
+        }
+
+        val applyPreset: (String, String) -> Unit = { presetName, presetUrl ->
+            dialogBinding.etWebCloneUrl.setText(presetUrl)
+            val domain = WebCloneStore.extractDomain(presetUrl)
+            val existingCount = WebCloneStore.getAllProfiles(this).count { it.domain == domain }
+            val suggested = if (existingCount == 0) presetName else "$presetName ${existingCount + 1}"
+            dialogBinding.etWebCloneName.setText(suggested)
+        }
+
+        dialogBinding.btnWebPresetInstagram.setOnClickListener {
+            applyPreset("Instagram", "https://www.instagram.com")
+        }
+        dialogBinding.btnWebPresetShopee.setOnClickListener {
+            applyPreset("Shopee", "https://shopee.co.id")
+        }
+        dialogBinding.btnWebPresetTiktok.setOnClickListener {
+            applyPreset("TikTok", "https://www.tiktok.com")
+        }
+        dialogBinding.btnWebPresetFacebook.setOnClickListener {
+            applyPreset("Facebook", "https://m.facebook.com")
+        }
+        dialogBinding.btnWebPresetGmail.setOnClickListener {
+            applyPreset("Gmail", "https://mail.google.com")
+        }
+        dialogBinding.btnWebPresetX.setOnClickListener {
+            applyPreset("X", "https://x.com")
+        }
+        dialogBinding.rowWebDesktopMode.setOnClickListener {
+            dialogBinding.switchWebDesktopMode.toggle()
+        }
+
+        val targetSpaceId = if (currentUser >= 0) currentUser else 0
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.create_web_clone_title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.clone_now) { _, _ ->
+                val rawUrl = dialogBinding.etWebCloneUrl.text?.toString()?.trim().orEmpty()
+                val normalized = WebCloneStore.normalizeUrl(rawUrl)
+                if (normalized.isBlank() || !normalized.contains(".")) {
+                    showMainSnackbar(getString(R.string.web_url_invalid))
+                    return@setPositiveButton
+                }
+                val customName = dialogBinding.etWebCloneName.text?.toString()?.trim()
+                val desktopMode = dialogBinding.switchWebDesktopMode.isChecked
+                val profile = WebCloneStore.createProfile(
+                    context = this,
+                    name = customName,
+                    rawUrl = normalized,
+                    userId = targetSpaceId,
+                    desktopMode = desktopMode
+                )
+                if (profile == null) {
+                    showMainSnackbar(getString(R.string.web_slots_full))
+                    return@setPositiveButton
+                }
+                RecentClonesStore.recordClone(this, profile.userId, profile.syntheticPackageName())
+                refreshAllFragments()
+                Snackbar.make(
+                    findViewById(android.R.id.content),
+                    getString(R.string.web_clone_created, profile.name),
+                    Snackbar.LENGTH_LONG
+                )
+                    .setBackgroundTint(ContextCompat.getColor(this, R.color.mc_surface_card_elevated))
+                    .setTextColor(ContextCompat.getColor(this, R.color.mc_text_primary))
+                    .setActionTextColor(ContextCompat.getColor(this, R.color.mc_primary))
+                    .setAction(R.string.open_now) {
+                        WebCloneActivity.launch(this, profile)
+                    }
+                    .show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     fun openAppChooserForCurrentSpace() {

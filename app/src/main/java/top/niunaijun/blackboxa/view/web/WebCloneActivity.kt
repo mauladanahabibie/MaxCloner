@@ -1,0 +1,466 @@
+package top.niunaijun.blackboxa.view.web
+
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.Dialog
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Message
+import android.os.Process
+import android.util.Log
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
+import java.io.IOException
+import java.net.Authenticator
+import java.net.PasswordAuthentication
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import top.niunaijun.blackboxa.R
+import top.niunaijun.blackboxa.app.App
+import top.niunaijun.blackboxa.bean.AppInfo
+import top.niunaijun.blackboxa.databinding.ActivityWebCloneBinding
+import top.niunaijun.blackboxa.util.CloneMetadataStore
+import top.niunaijun.blackboxa.util.CloneProxyConfig
+import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.WebCloneProfile
+import top.niunaijun.blackboxa.util.WebCloneStore
+import top.niunaijun.blackboxa.view.base.BaseActivity
+
+/**
+ * Isolated multi-account website container.
+ * Each concrete subclass W0..W19 runs in its own :web<k> process with an isolated
+ * WebView data directory suffix ("web_slot_<k>"), preserving logins/cookies independently.
+ */
+open class WebCloneActivity : BaseActivity() {
+
+    private lateinit var binding: ActivityWebCloneBinding
+    private var profile: WebCloneProfile? = null
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var desktopMode: Boolean = false
+    private var popupDialog: Dialog? = null
+
+    private val fileChooserLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val cb = filePathCallback ?: return@registerForActivityResult
+            filePathCallback = null
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            cb.onReceiveValue(uris)
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityWebCloneBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        setupEdgeToEdge(topView = binding.webTopBar, bottomView = binding.webView)
+
+        val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
+        val loaded = profileId?.let { WebCloneStore.getProfileById(this, it) }
+        if (loaded == null) {
+            finish()
+            return
+        }
+        val activeId = App.activeWebProfileId
+        if (activeId != null && activeId != loaded.id) {
+            // Process was recycled for another profile before OS terminated it; restart cleanly.
+            flushCookiesSafely()
+            finish()
+            launch(applicationContext, loaded)
+            Process.killProcess(Process.myPid())
+            return
+        }
+        profile = loaded
+        desktopMode = loaded.desktopMode
+
+        applyTaskLabel(loaded.name)
+        applyPerCloneProxyIfConfigured(loaded)
+        initTopBar(loaded)
+        initWebView(loaded)
+        setupBackNavigation()
+
+        if (savedInstanceState == null) {
+            binding.webView.loadUrl(loaded.url)
+        } else {
+            binding.webView.restoreState(savedInstanceState)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val newId = intent?.getStringExtra(EXTRA_PROFILE_ID) ?: return
+        val current = profile
+        if (current == null || current.id != newId) {
+            val reloaded = WebCloneStore.getProfileById(this, newId) ?: return
+            flushCookiesSafely()
+            finish()
+            launch(applicationContext, reloaded)
+            Process.killProcess(Process.myPid())
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        binding.webView.saveState(outState)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        flushCookiesSafely()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        flushCookiesSafely()
+    }
+
+    override fun onDestroy() {
+        flushCookiesSafely()
+        popupDialog?.dismiss()
+        popupDialog = null
+        runCatching { binding.webView.destroy() }
+        super.onDestroy()
+    }
+
+    private fun flushCookiesSafely() {
+        runCatching { CookieManager.getInstance().flush() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyTaskLabel(label: String) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                setTaskDescription(ActivityManager.TaskDescription(label))
+            }
+        }
+    }
+
+    private fun applyPerCloneProxyIfConfigured(prof: WebCloneProfile) {
+        val config = CloneMetadataStore.readMirrorProxyConfig(
+            filesDir,
+            prof.userId,
+            prof.syntheticPackageName()
+        )
+        if (!config.isActive()) return
+        val javaProxy = config.toJavaProxy() ?: return
+
+        when (config.type) {
+            CloneProxyConfig.ProxyType.HTTP -> {
+                System.setProperty("http.proxyHost", config.host)
+                System.setProperty("http.proxyPort", config.port.toString())
+                System.setProperty("https.proxyHost", config.host)
+                System.setProperty("https.proxyPort", config.port.toString())
+            }
+            CloneProxyConfig.ProxyType.SOCKS5 -> {
+                System.setProperty("socksProxyHost", config.host)
+                System.setProperty("socksProxyPort", config.port.toString())
+                System.setProperty("socksProxyVersion", "5")
+            }
+            CloneProxyConfig.ProxyType.NONE -> return
+        }
+
+        if (config.hasCredentials()) {
+            Authenticator.setDefault(object : Authenticator() {
+                override fun getPasswordAuthentication(): PasswordAuthentication {
+                    return PasswordAuthentication(config.username, config.password.toCharArray())
+                }
+            })
+        }
+
+        ProxySelector.setDefault(object : ProxySelector() {
+            override fun select(uri: URI?): List<Proxy> {
+                val h = uri?.host?.lowercase().orEmpty()
+                if (h == "127.0.0.1" || h == "localhost" || h == "::1") {
+                    return listOf(Proxy.NO_PROXY)
+                }
+                return listOf(javaProxy)
+            }
+
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+                Log.w(TAG, "Web proxy connectFailed: ${ioe?.message}")
+            }
+        })
+    }
+
+    private fun initTopBar(prof: WebCloneProfile) {
+        binding.tvWebTitle.text = prof.name
+        binding.tvWebUrl.text = prof.domain
+        updateDesktopTint()
+
+        binding.btnWebBack.setOnClickListener {
+            flushCookiesSafely()
+            finish()
+        }
+        binding.btnWebReload.setOnClickListener {
+            binding.webView.reload()
+        }
+        binding.btnWebDesktop.setOnClickListener {
+            desktopMode = !desktopMode
+            profile?.let { current ->
+                val updated = current.copy(desktopMode = desktopMode)
+                profile = updated
+                WebCloneStore.updateProfile(this, updated)
+            }
+            updateDesktopTint()
+            applyUserAgent(binding.webView, desktopMode)
+            binding.webView.reload()
+            Toast.makeText(
+                this,
+                if (desktopMode) R.string.web_desktop_mode_on else R.string.web_desktop_mode_off,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        binding.btnWebNetwork.setOnClickListener {
+            val current = profile ?: return@setOnClickListener
+            val info = AppInfo(
+                name = current.name,
+                icon = WebCloneStore.buildWebIconDrawable(this, current.domain, current.name),
+                packageName = current.syntheticPackageName(),
+                sourceDir = current.url,
+                isXpModule = false,
+                userId = current.userId,
+                originalName = current.domain
+            )
+            NetworkUiHelper.showCloneNetworkDialog(this, info)
+        }
+    }
+
+    private fun updateDesktopTint() {
+        val tint = ContextCompat.getColor(
+            this,
+            if (desktopMode) R.color.mc_primary else R.color.mc_text_secondary
+        )
+        ImageViewCompat.setImageTintList(binding.btnWebDesktop, ColorStateList.valueOf(tint))
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun initWebView(prof: WebCloneProfile) {
+        val webView = binding.webView
+        configureWebSettings(webView, desktopMode)
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob") {
+                    return false
+                }
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (!url.isNullOrBlank()) {
+                    binding.tvWebUrl.text = WebCloneStore.extractDomain(url)
+                }
+                // Commit login cookies to disk immediately so sessions never auto-logout.
+                flushCookiesSafely()
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                binding.webProgressBar.progress = newProgress
+                binding.webProgressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                val intent = runCatching { fileChooserParams?.createIntent() }.getOrNull()
+                    ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                return runCatching {
+                    fileChooserLauncher.launch(intent)
+                    true
+                }.getOrElse {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = null
+                    false
+                }
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val popupWeb = WebView(this@WebCloneActivity)
+                configureWebSettings(popupWeb, desktopMode)
+                val dlg = Dialog(this@WebCloneActivity, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
+                    setContentView(popupWeb)
+                    setOnDismissListener {
+                        flushCookiesSafely()
+                        runCatching { popupWeb.destroy() }
+                    }
+                }
+                popupWeb.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(v: WebView?, url: String?) {
+                        flushCookiesSafely()
+                    }
+                }
+                popupWeb.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        dlg.dismiss()
+                    }
+                }
+                popupDialog?.dismiss()
+                popupDialog = dlg
+                dlg.show()
+                transport.webView = popupWeb
+                resultMsg.sendToTarget()
+                return true
+            }
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            runCatching {
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                val req = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimetype)
+                    addRequestHeader("User-Agent", userAgent)
+                    val cookie = CookieManager.getInstance().getCookie(url)
+                    if (!cookie.isNullOrEmpty()) addRequestHeader("Cookie", cookie)
+                    setTitle(fileName)
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                dm.enqueue(req)
+                Toast.makeText(this, getString(R.string.web_downloading, fileName), Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebSettings(webView: WebView, desktop: Boolean) {
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            cm.setAcceptThirdPartyCookies(webView, true)
+        }
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            allowFileAccess = true
+            allowContentAccess = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            }
+        }
+        applyUserAgent(webView, desktop)
+    }
+
+    private fun applyUserAgent(webView: WebView, desktop: Boolean) {
+        val defaultUa = WebSettings.getDefaultUserAgent(this)
+        webView.settings.userAgentString = if (desktop) {
+            DESKTOP_USER_AGENT
+        } else {
+            // Strip "; wv" marker so Google/Shopee/Instagram/TikTok treat this as full Chrome Mobile.
+            defaultUa.replace("; wv", "")
+        }
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = true
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (binding.webView.canGoBack()) {
+                    binding.webView.goBack()
+                } else {
+                    flushCookiesSafely()
+                    finish()
+                }
+            }
+        })
+    }
+
+    class W0 : WebCloneActivity()
+    class W1 : WebCloneActivity()
+    class W2 : WebCloneActivity()
+    class W3 : WebCloneActivity()
+    class W4 : WebCloneActivity()
+    class W5 : WebCloneActivity()
+    class W6 : WebCloneActivity()
+    class W7 : WebCloneActivity()
+    class W8 : WebCloneActivity()
+    class W9 : WebCloneActivity()
+    class W10 : WebCloneActivity()
+    class W11 : WebCloneActivity()
+    class W12 : WebCloneActivity()
+    class W13 : WebCloneActivity()
+    class W14 : WebCloneActivity()
+    class W15 : WebCloneActivity()
+    class W16 : WebCloneActivity()
+    class W17 : WebCloneActivity()
+    class W18 : WebCloneActivity()
+    class W19 : WebCloneActivity()
+
+    companion object {
+        private const val TAG = "WebCloneActivity"
+        const val EXTRA_PROFILE_ID = "web_profile_id"
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+        private val SLOT_CLASSES: Array<Class<out WebCloneActivity>> = arrayOf(
+            W0::class.java, W1::class.java, W2::class.java, W3::class.java, W4::class.java,
+            W5::class.java, W6::class.java, W7::class.java, W8::class.java, W9::class.java,
+            W10::class.java, W11::class.java, W12::class.java, W13::class.java, W14::class.java,
+            W15::class.java, W16::class.java, W17::class.java, W18::class.java, W19::class.java
+        )
+
+        fun slotClass(slotIndex: Int): Class<out WebCloneActivity> =
+            SLOT_CLASSES[slotIndex.coerceIn(0, SLOT_CLASSES.lastIndex)]
+
+        fun launch(context: Context, profile: WebCloneProfile) {
+            val decision = WebCloneStore.assignProcessSlot(context, profile.id)
+            val intent = Intent(context, slotClass(decision.slotIndex)).apply {
+                putExtra(EXTRA_PROFILE_ID, profile.id)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+}

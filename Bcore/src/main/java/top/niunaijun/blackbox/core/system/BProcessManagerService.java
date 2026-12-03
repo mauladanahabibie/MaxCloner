@@ -129,6 +129,26 @@ public class BProcessManagerService implements ISystemService {
             }
             return i;
         }
+        // All stub slots are busy: recycle the oldest background clone process (LRU)
+        // so opening unlimited clones never crashes with "No processes available".
+        ProcessRecord victim = null;
+        synchronized (mPidsSelfLocked) {
+            if (!mPidsSelfLocked.isEmpty()) {
+                victim = mPidsSelfLocked.remove(0);
+            }
+        }
+        if (victim != null) {
+            synchronized (mProcessMap) {
+                for (Map.Entry<Integer, Map<String, ProcessRecord>> entry : mProcessMap.entrySet()) {
+                    entry.getValue().values().remove(victim);
+                }
+            }
+            victim.kill();
+            if (victim.bpid >= 0 && victim.bpid < ProxyManifest.FREE_COUNT) {
+                Slog.d(TAG, "Recycled oldest clone slot bPid = " + victim.bpid + " from " + victim.processName);
+                return victim.bpid;
+            }
+        }
         return -1;
     }
 

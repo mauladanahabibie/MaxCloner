@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import java.util.Locale
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.util.AppCategoryDetector
+import top.niunaijun.blackboxa.util.WebCloneStore
 
 sealed class CloneDisplayRow {
     data class GroupHeader(
@@ -81,7 +82,13 @@ object CloneDisplayHelper {
             }
         }
 
-        val groupedMap = filtered.groupBy { it.packageName }
+        val groupedMap = filtered.groupBy { app ->
+            if (WebCloneStore.isWebClonePackage(app.packageName)) {
+                "webdomain://${app.originalName.lowercase(Locale.ROOT)}"
+            } else {
+                app.packageName
+            }
+        }
         val multiGroups = groupedMap.values
             .filter { it.size >= 2 }
             .sortedWith { gA, gB ->

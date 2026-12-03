@@ -244,6 +244,22 @@
     <string name="floating_ip_tap_check">Tap to check IP</string>
     <string name="badge_vpn_guard">VPN Guard</string>
     <string name="badge_proxy">Proxy</string>
+
+    <!-- Isolated Website Clone (Multi-Account Web) -->
+    <string name="choose_clone_type_title">What do you want to clone?</string>
+    <string name="clone_android_app_option">Clone Android App</string>
+    <string name="clone_website_option">Clone Website (Multi-Account)</string>
+    <string name="create_web_clone_title">Clone Website</string>
+    <string name="web_url_hint">Website URL (e.g. instagram.com)</string>
+    <string name="web_desktop_mode">Desktop site mode</string>
+    <string name="web_desktop_mode_on">Desktop mode enabled</string>
+    <string name="web_desktop_mode_off">Mobile mode enabled</string>
+    <string name="web_url_invalid">Please enter a valid website URL</string>
+    <string name="web_slots_full">Maximum 20 website clones reached. Delete an unused website clone first.</string>
+    <string name="web_clone_created">Website clone %s created</string>
+    <string name="web_back">Close</string>
+    <string name="web_reload">Reload</string>
+    <string name="web_downloading">Downloading %s…</string>
     <string name="floating_quick_switch_title">Quick Switch Clone</string>
     <string name="floating_go_home">MaxCloner Home</string>
     <string name="floating_turn_off">Turn Off</string>

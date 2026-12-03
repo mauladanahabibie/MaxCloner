@@ -12,7 +12,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
+import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.ShortcutUtil
+import top.niunaijun.blackboxa.util.WebCloneStore
+import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
+import top.niunaijun.blackboxa.view.web.WebCloneActivity
 
 class ShortcutActivity : AppCompatActivity() {
 
@@ -66,6 +70,18 @@ class ShortcutActivity : AppCompatActivity() {
         }
 
         val (pkg, userId) = target
+        if (WebCloneStore.isWebClonePackage(pkg)) {
+            val profile = WebCloneStore.getProfileByPackage(this, pkg)
+            if (profile != null) {
+                RecentClonesStore.recordClone(applicationContext, profile.userId, pkg)
+                FloatingBubbleService.syncState(applicationContext)
+                WebCloneActivity.launch(this, profile)
+            } else {
+                Toast.makeText(applicationContext, R.string.shortcut_clone_missing, Toast.LENGTH_SHORT).show()
+            }
+            finishAndTransition()
+            return
+        }
         setContentView(R.layout.activity_shortcut_launch)
 
         val ivIcon = findViewById<ImageView>(R.id.ivShortcutIcon)

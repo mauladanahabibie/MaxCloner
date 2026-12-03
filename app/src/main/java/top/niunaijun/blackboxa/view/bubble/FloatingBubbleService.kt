@@ -53,6 +53,7 @@ import top.niunaijun.blackboxa.util.NetworkIpChecker
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.VpnAppIntegration
+import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.view.apps.CloneDisplayAdapter
 import top.niunaijun.blackboxa.view.apps.CloneDisplayHelper
 import top.niunaijun.blackboxa.view.main.MainActivity
@@ -579,9 +580,11 @@ class FloatingBubbleService : Service() {
     }
 
     private fun loadAllClones(): Pair<List<AppInfo>, List<Pair<Int, String>>> {
+        val webClones = WebCloneStore.toAppInfoList(this)
+        val recent = RecentClonesStore.getRecentEntries(this)
         val core = BlackBoxCore.get()
         if (!core.waitForServicesAvailable(2500L)) {
-            return emptyList<AppInfo>() to emptyList()
+            return webClones to recent
         }
         val pm = packageManager
         val users = runCatching { core.users.sortedBy { it.id } }.getOrDefault(emptyList())
@@ -626,9 +629,8 @@ class FloatingBubbleService : Service() {
                 requireVpn = CloneMetadataStore.isRequireVpn(this, uid, pkg),
                 hasCustomProxy = CloneMetadataStore.getProxyConfig(this, uid, pkg).isActive()
             )
-        }
+        } + webClones
 
-        val recent = RecentClonesStore.getRecentEntries(this)
         return clones to recent
     }
 
