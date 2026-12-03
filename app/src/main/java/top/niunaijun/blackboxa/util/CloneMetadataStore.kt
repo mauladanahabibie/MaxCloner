@@ -23,6 +23,9 @@ object CloneMetadataStore {
     private const val PREFIX_FAV = "fav|"
     private const val PREFIX_CAT = "cat|"
     private const val PREFIX_NOTIF = "notif|"
+    private const val PREFIX_REQ_VPN = "reqvpn|"
+    private const val PREFIX_VPN_PKG = "vpnpkg|"
+    private const val PREFIX_PROXY = "proxy|"
 
     @Volatile
     private var shortcutLabelCache: Map<String, String>? = null
@@ -36,6 +39,8 @@ object CloneMetadataStore {
     fun mirrorLabelKey(userId: Int, packageName: String): String = "label.$userId.$packageName"
 
     fun mirrorNotifKey(userId: Int, packageName: String): String = "notif.$userId.$packageName"
+
+    fun mirrorProxyKey(userId: Int, packageName: String): String = "proxy.$userId.$packageName"
 
     fun getCustomLabel(context: Context, userId: Int, packageName: String): String? {
         val sp = prefs(context)
@@ -113,18 +118,69 @@ object CloneMetadataStore {
         )
     }
 
+    fun isRequireVpn(context: Context, userId: Int, packageName: String): Boolean =
+        prefs(context).getBoolean(key(PREFIX_REQ_VPN, userId, packageName), false)
+
+    fun setRequireVpn(context: Context, userId: Int, packageName: String, required: Boolean) {
+        val k = key(PREFIX_REQ_VPN, userId, packageName)
+        val editor = prefs(context).edit()
+        if (required) editor.putBoolean(k, true) else editor.remove(k)
+        editor.commit()
+    }
+
+    fun getLinkedVpnPackage(context: Context, userId: Int, packageName: String): String? =
+        prefs(context).getString(key(PREFIX_VPN_PKG, userId, packageName), null)
+            ?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setLinkedVpnPackage(context: Context, userId: Int, packageName: String, vpnPkg: String?) {
+        val k = key(PREFIX_VPN_PKG, userId, packageName)
+        val editor = prefs(context).edit()
+        val clean = vpnPkg?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean == null) editor.remove(k) else editor.putString(k, clean)
+        editor.commit()
+    }
+
+    fun getProxyConfig(context: Context, userId: Int, packageName: String): CloneProxyConfig {
+        val raw = prefs(context).getString(key(PREFIX_PROXY, userId, packageName), null)
+        return CloneProxyConfig.parse(raw)
+    }
+
+    fun setProxyConfig(context: Context, userId: Int, packageName: String, config: CloneProxyConfig) {
+        val k = key(PREFIX_PROXY, userId, packageName)
+        val serialized = config.serialize().takeIf { it.isNotEmpty() }
+        val editor = prefs(context).edit()
+        if (serialized == null) editor.remove(k) else editor.putString(k, serialized)
+        editor.commit()
+        updateMirrorProperty(context, mirrorProxyKey(userId, packageName), serialized)
+    }
+
+    fun readMirrorProxyConfig(filesDir: File?, userId: Int, packageName: String): CloneProxyConfig {
+        if (filesDir == null) return CloneProxyConfig.DISABLED
+        return runCatching {
+            val file = File(filesDir, MIRROR_FILE_NAME)
+            if (!file.isFile) return CloneProxyConfig.DISABLED
+            val props = Properties()
+            FileInputStream(file).use { props.load(it) }
+            CloneProxyConfig.parse(props.getProperty(mirrorProxyKey(userId, packageName)))
+        }.getOrDefault(CloneProxyConfig.DISABLED)
+    }
+
     fun removeCloneMetadata(context: Context, userId: Int, packageName: String) {
         prefs(context).edit()
             .remove(key(PREFIX_LABEL, userId, packageName))
             .remove(key(PREFIX_FAV, userId, packageName))
             .remove(key(PREFIX_CAT, userId, packageName))
             .remove(key(PREFIX_NOTIF, userId, packageName))
+            .remove(key(PREFIX_REQ_VPN, userId, packageName))
+            .remove(key(PREFIX_VPN_PKG, userId, packageName))
+            .remove(key(PREFIX_PROXY, userId, packageName))
             .commit()
         updateMirrorProperties(
             context,
             mapOf(
                 mirrorLabelKey(userId, packageName) to null,
-                mirrorNotifKey(userId, packageName) to null
+                mirrorNotifKey(userId, packageName) to null,
+                mirrorProxyKey(userId, packageName) to null
             )
         )
     }

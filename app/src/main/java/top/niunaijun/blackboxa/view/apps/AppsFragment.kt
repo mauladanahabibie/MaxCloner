@@ -30,6 +30,8 @@ import top.niunaijun.blackboxa.util.AppCategoryDetector
 import top.niunaijun.blackboxa.util.CloneLayoutMode
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.InjectionUtil
+import top.niunaijun.blackboxa.util.NetworkIpChecker
+import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.ShortcutUtil
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.inflate
@@ -580,6 +582,19 @@ class AppsFragment : Fragment() {
             sheetBinding.switchCloneNotifications.toggle()
         }
 
+        val savedProxy = CloneMetadataStore.getProxyConfig(ctx, appUserId, info.packageName)
+        sheetBinding.tvSheetNetworkSubtitle.text = when {
+            savedProxy.isActive() -> getString(R.string.clone_network_proxy_subtitle, savedProxy.summary())
+            info.requireVpn -> getString(R.string.clone_network_vpn_guard_subtitle)
+            else -> getString(R.string.clone_network_default_subtitle)
+        }
+        sheetBinding.actionCloneNetwork.setOnClickListener {
+            dialog.dismiss()
+            NetworkUiHelper.showCloneNetworkDialog(ctx, info) {
+                (activity as? MainActivity)?.refreshAllFragments()
+            }
+        }
+
         val nextUserId = (activity as? MainActivity)?.getNextCloneTargetUserId(info.packageName)
             ?: (appUserId + 1)
         sheetBinding.tvCloneNextSubtitle.text = getString(
@@ -657,7 +672,14 @@ class AppsFragment : Fragment() {
         dialog.show()
     }
 
-    private fun launchApp(info: AppInfo) {
+    private fun launchApp(info: AppInfo, bypassVpnGuard: Boolean = false) {
+        val ctx = context
+        if (!bypassVpnGuard && ctx != null && info.requireVpn && !NetworkIpChecker.isVpnActive(ctx)) {
+            NetworkUiHelper.showVpnGuardPrompt(ctx, info) {
+                launchApp(info, bypassVpnGuard = true)
+            }
+            return
+        }
         try {
             showLoading(getString(R.string.opening_app_progress, info.name))
             viewModel.launchApk(info.packageName, info.userId)

@@ -42,6 +42,7 @@ object UiPreferencesStore {
     const val KEY_FLOATING_GROUP_SAME_APP = "floating_group_same_app"
     const val KEY_FLOATING_CATEGORY = "floating_selected_category"
     const val KEY_NOTIF_PERM_ASKED = "notif_perm_prompted"
+    const val KEY_DEFAULT_VPN_PKG = "default_vpn_package"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -106,5 +107,15 @@ object UiPreferencesStore {
 
     fun markNotificationPermissionPrompted(context: Context) {
         prefs(context).edit().putBoolean(KEY_NOTIF_PERM_ASKED, true).commit()
+    }
+
+    fun getDefaultVpnPackage(context: Context): String? =
+        prefs(context).getString(KEY_DEFAULT_VPN_PKG, null)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun setDefaultVpnPackage(context: Context, packageName: String?) {
+        val editor = prefs(context).edit()
+        val clean = packageName?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean == null) editor.remove(KEY_DEFAULT_VPN_PKG) else editor.putString(KEY_DEFAULT_VPN_PKG, clean)
+        editor.commit()
     }
 }

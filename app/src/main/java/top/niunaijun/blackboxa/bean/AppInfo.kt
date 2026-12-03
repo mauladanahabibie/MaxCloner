@@ -14,5 +14,7 @@ data class AppInfo(
     val originalName: String = name,
     val categoryId: String = "other",
     val isFavorite: Boolean = false,
-    val notificationsEnabled: Boolean = true
+    val notificationsEnabled: Boolean = true,
+    val requireVpn: Boolean = false,
+    val hasCustomProxy: Boolean = false
 )

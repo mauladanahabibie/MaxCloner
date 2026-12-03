@@ -250,7 +250,9 @@ class AppsRepository {
                         originalName = originalLabel,
                         categoryId = cat.id,
                         isFavorite = CloneMetadataStore.isPinnedFavorite(ctx, user.id, pkg),
-                        notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, user.id, pkg)
+                        notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, user.id, pkg),
+                        requireVpn = CloneMetadataStore.isRequireVpn(ctx, user.id, pkg),
+                        hasCustomProxy = CloneMetadataStore.getProxyConfig(ctx, user.id, pkg).isActive()
                     )
                     rawItems.add(info)
                     lookupMap[user.id to pkg] = info
@@ -354,7 +356,9 @@ class AppsRepository {
                             originalName = originalLabel,
                             categoryId = cat.id,
                             isFavorite = CloneMetadataStore.isPinnedFavorite(ctx, userId, pkg),
-                            notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, userId, pkg)
+                            notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, userId, pkg),
+                            requireVpn = CloneMetadataStore.isRequireVpn(ctx, userId, pkg),
+                            hasCustomProxy = CloneMetadataStore.getProxyConfig(ctx, userId, pkg).isActive()
                         )
                     )
                 } catch (e: Exception) {

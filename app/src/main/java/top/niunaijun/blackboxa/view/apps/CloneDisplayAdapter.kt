@@ -140,6 +140,11 @@ class CloneDisplayAdapter(
             if (!item.notificationsEnabled) {
                 parts.add(ctx.getString(R.string.clone_notifications_muted))
             }
+            if (item.hasCustomProxy) {
+                parts.add(ctx.getString(R.string.badge_proxy))
+            } else if (item.requireVpn) {
+                parts.add(ctx.getString(R.string.badge_vpn_guard))
+            }
             tvMeta.visibility = View.VISIBLE
             tvMeta.text = parts.joinToString(" · ")
 

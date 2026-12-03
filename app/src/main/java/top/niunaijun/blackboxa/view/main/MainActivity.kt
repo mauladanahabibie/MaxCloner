@@ -37,6 +37,7 @@ import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogRenameSpaceBinding
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
+import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
@@ -713,6 +714,10 @@ class MainActivity : LoadingActivity() {
         return when (item.itemId) {
             R.id.main_search -> {
                 toggleSearchBar()
+                true
+            }
+            R.id.main_check_ip -> {
+                NetworkUiHelper.showGlobalIpAndVpnDialog(this)
                 true
             }
             R.id.main_setting -> {

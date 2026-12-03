@@ -5,6 +5,13 @@ import android.content.Context
 import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
+import java.io.IOException
+import java.net.Authenticator
+import java.net.PasswordAuthentication
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.app.BActivityThread
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback
@@ -12,6 +19,8 @@ import top.niunaijun.blackbox.app.configuration.ClientConfiguration
 import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.app.rocker.RockerManager
 import top.niunaijun.blackboxa.biz.cache.AppSharedPreferenceDelegate
+import top.niunaijun.blackboxa.util.CloneMetadataStore
+import top.niunaijun.blackboxa.util.CloneProxyConfig
 
 class BlackBoxLoader {
 
@@ -181,6 +190,9 @@ class BlackBoxLoader {
                                     TAG,
                                     "beforeCreateApplication: pkg $packageName, processName $processName,userID:${BActivityThread.getUserId()}"
                                 )
+                                if (!packageName.isNullOrBlank()) {
+                                    applyPerCloneProxyIfConfigured(packageName, userId)
+                                }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Error in beforeCreateApplication: ${e.message}")
                             }
@@ -313,6 +325,53 @@ class BlackBoxLoader {
         } catch (e: Exception) {
             Log.e(TAG, "Error in attachBaseContext: ${e.message}")
         }
+    }
+
+    private fun applyPerCloneProxyIfConfigured(packageName: String, userId: Int) {
+        val hostFilesDir = runCatching { BlackBoxCore.getContext()?.filesDir }.getOrNull()
+            ?: runCatching { App.getContext().filesDir }.getOrNull()
+            ?: return
+        val config = CloneMetadataStore.readMirrorProxyConfig(hostFilesDir, userId, packageName)
+        if (!config.isActive()) return
+        val javaProxy = config.toJavaProxy() ?: return
+
+        when (config.type) {
+            CloneProxyConfig.ProxyType.HTTP -> {
+                System.setProperty("http.proxyHost", config.host)
+                System.setProperty("http.proxyPort", config.port.toString())
+                System.setProperty("https.proxyHost", config.host)
+                System.setProperty("https.proxyPort", config.port.toString())
+            }
+            CloneProxyConfig.ProxyType.SOCKS5 -> {
+                System.setProperty("socksProxyHost", config.host)
+                System.setProperty("socksProxyPort", config.port.toString())
+                System.setProperty("socksProxyVersion", "5")
+            }
+            CloneProxyConfig.ProxyType.NONE -> return
+        }
+
+        if (config.hasCredentials()) {
+            Authenticator.setDefault(object : Authenticator() {
+                override fun getPasswordAuthentication(): PasswordAuthentication {
+                    return PasswordAuthentication(config.username, config.password.toCharArray())
+                }
+            })
+        }
+
+        ProxySelector.setDefault(object : ProxySelector() {
+            override fun select(uri: URI?): List<Proxy> {
+                val h = uri?.host?.lowercase().orEmpty()
+                if (h == "127.0.0.1" || h == "localhost" || h == "::1") {
+                    return listOf(Proxy.NO_PROXY)
+                }
+                return listOf(javaProxy)
+            }
+
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+                Log.w(TAG, "Clone proxy connectFailed for $uri: ${ioe?.message}")
+            }
+        })
+        Log.d(TAG, "Applied per-clone proxy ${config.summary()} for $packageName (user=$userId)")
     }
 
     fun doOnCreate(context: Context) {

@@ -14,6 +14,7 @@ import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.ContextUtil.openShortcutPermissionSettings
+import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
@@ -64,6 +65,11 @@ class SettingFragment : PreferenceFragmentCompat() {
         initThemePreference()
         initBackupAndRestore()
         initGms()
+
+        findPreference<Preference>("network_ip_vpn_pref")?.setOnPreferenceClickListener {
+            NetworkUiHelper.showGlobalIpAndVpnDialog(requireContext())
+            true
+        }
 
         bindEnvironmentToggle("root_hide", AppManager.mBlackBoxLoader.hideRoot()) {
             AppManager.mBlackBoxLoader.invalidHideRoot(it)

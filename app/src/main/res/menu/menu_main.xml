@@ -9,6 +9,12 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/main_check_ip"
+        android:icon="@drawable/ic_network_check"
+        android:title="@string/network_ip_vpn_title"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/main_setting"
         android:icon="@drawable/ic_settings"
         android:title="@string/setting"

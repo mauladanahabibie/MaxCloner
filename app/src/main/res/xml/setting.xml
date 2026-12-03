@@ -48,6 +48,11 @@
             android:summary="@string/jump_gms"
             android:title="@string/gms_manager" />
 
+        <Preference
+            android:key="network_ip_vpn_pref"
+            android:summary="@string/network_ip_vpn_summary"
+            android:title="@string/network_ip_vpn_title" />
+
         <SwitchPreferenceCompat
             app:key="root_hide"
             app:title="@string/hide_root" />

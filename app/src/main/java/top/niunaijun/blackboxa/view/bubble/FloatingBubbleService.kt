@@ -49,8 +49,10 @@ import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.util.AppCategoryDetector
 import top.niunaijun.blackboxa.util.CloneLayoutMode
 import top.niunaijun.blackboxa.util.CloneMetadataStore
+import top.niunaijun.blackboxa.util.NetworkIpChecker
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.VpnAppIntegration
 import top.niunaijun.blackboxa.view.apps.CloneDisplayAdapter
 import top.niunaijun.blackboxa.view.apps.CloneDisplayHelper
 import top.niunaijun.blackboxa.view.main.MainActivity
@@ -325,6 +327,42 @@ class FloatingBubbleService : Service() {
         val chipGroup = view.findViewById<ChipGroup>(R.id.floatingCategoryChips)
         val btnGroup = view.findViewById<ImageButton>(R.id.btnFloatingToggleGroup)
         val btnLayout = view.findViewById<ImageButton>(R.id.btnFloatingCycleLayout)
+        val tvIpStatus = view.findViewById<TextView>(R.id.tvFloatingIpStatus)
+        val btnRefreshIp = view.findViewById<ImageButton>(R.id.btnFloatingRefreshIp)
+        val btnOpenVpn = view.findViewById<ImageButton>(R.id.btnFloatingOpenVpn)
+
+        fun refreshFloatingIp() {
+            tvIpStatus.text = getString(R.string.floating_ip_loading)
+            serviceScope.launch {
+                val res = withContext(Dispatchers.IO) { NetworkIpChecker.fetchPublicIp(this@FloatingBubbleService, null) }
+                if (panelView == null) return@launch
+                if (res.success) {
+                    val vpnTag = if (res.isVpnActive) "VPN" else "Direct"
+                    val loc = res.country.ifBlank { res.transportLabel }
+                    tvIpStatus.text = "$vpnTag · ${res.ip} ($loc)"
+                    tvIpStatus.setTextColor(
+                        ContextCompat.getColor(
+                            themedContext,
+                            if (res.isVpnActive) R.color.mc_success else R.color.mc_text_primary
+                        )
+                    )
+                } else {
+                    tvIpStatus.text = getString(R.string.ip_check_failed, res.errorMessage ?: "offline")
+                    tvIpStatus.setTextColor(ContextCompat.getColor(themedContext, R.color.mc_danger))
+                }
+            }
+        }
+
+        btnRefreshIp.setOnClickListener { refreshFloatingIp() }
+        tvIpStatus.setOnClickListener { refreshFloatingIp() }
+        btnOpenVpn.setOnClickListener {
+            removePanelOverlay()
+            val preferred = UiPreferencesStore.getDefaultVpnPackage(this)
+                ?: VpnAppIntegration.discoverInstalledVpnApps(this).firstOrNull()?.packageName
+            if (preferred == null || !VpnAppIntegration.launchVpnApp(this, preferred)) {
+                VpnAppIntegration.openSystemVpnSettings(this)
+            }
+        }
 
         val adapter = CloneDisplayAdapter(
             inflaterProvider = { themedInflater },
@@ -404,6 +442,8 @@ class FloatingBubbleService : Service() {
             Log.e(TAG, "Failed adding quick-switch panel: ${it.message}")
             return
         }
+
+        refreshFloatingIp()
 
         serviceScope.launch {
             val (clones, recent) = withContext(Dispatchers.IO) { loadAllClones() }
@@ -582,7 +622,9 @@ class FloatingBubbleService : Service() {
                 originalName = originalLabel,
                 categoryId = cat.id,
                 isFavorite = CloneMetadataStore.isPinnedFavorite(this, uid, pkg),
-                notificationsEnabled = CloneMetadataStore.isNotificationEnabled(this, uid, pkg)
+                notificationsEnabled = CloneMetadataStore.isNotificationEnabled(this, uid, pkg),
+                requireVpn = CloneMetadataStore.isRequireVpn(this, uid, pkg),
+                hasCustomProxy = CloneMetadataStore.getProxyConfig(this, uid, pkg).isActive()
             )
         }
 
