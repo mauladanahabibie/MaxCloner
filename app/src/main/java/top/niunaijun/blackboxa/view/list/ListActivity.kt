@@ -16,11 +16,14 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import cbfg.rvadapter.RVAdapter
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.InstalledAppBean
 import top.niunaijun.blackboxa.data.AppsRepository
 import top.niunaijun.blackboxa.databinding.ActivityListBinding
+import top.niunaijun.blackboxa.databinding.DialogCloneSetupBinding
 import top.niunaijun.blackboxa.util.InjectionUtil
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.base.BaseActivity
@@ -50,7 +53,7 @@ class ListActivity : BaseActivity() {
 
         mAdapter = RVAdapter<InstalledAppBean>(this, ListAdapter())
             .bind(viewBinding.recyclerView)
-            .setItemClickListener { _, item, _ -> finishWithResult(item.packageName) }
+            .setItemClickListener { _, item, _ -> showCloneSetupDialog(item) }
 
         viewBinding.recyclerView.layoutManager = LinearLayoutManager(this)
 
@@ -129,9 +132,56 @@ class ListActivity : BaseActivity() {
             uri?.let { finishWithResult(it.toString()) }
         }
 
-    private fun finishWithResult(source: String) {
+    private fun showCloneSetupDialog(item: InstalledAppBean) {
+        val core = BlackBoxCore.get()
+        val users = runCatching { core.users }.getOrDefault(emptyList())
+        val installedForPkg = users
+            .filter { runCatching { core.isInstalled(item.packageName, it.id) }.getOrDefault(false) }
+            .map { it.id }
+            .toSet()
+        val maxId = users.maxOfOrNull { it.id } ?: -1
+        val targetUserId = AppsRepository.resolveNextFreeUserId(
+            installedUserIdsForPkg = installedForPkg,
+            preferredUserId = userId,
+            maxExistingUserId = maxId
+        )
+        val targetSpaceName = AppManager.getSpaceDisplayName(targetUserId)
+
+        val setupBinding = DialogCloneSetupBinding.inflate(layoutInflater)
+        setupBinding.ivCloneSetupIcon.setImageDrawable(
+            item.icon ?: ContextCompat.getDrawable(this, R.drawable.ic_brand_logo)
+        )
+        setupBinding.tvCloneSetupOriginalName.text = item.name
+        setupBinding.tvCloneSetupTargetSpace.text = targetSpaceName
+
+        val suggested = if (item.cloneCount == 0) {
+            item.name
+        } else {
+            "${item.name} ${item.cloneCount + 1}"
+        }
+        setupBinding.etCloneCustomName.setText(suggested)
+        setupBinding.etCloneCustomName.selectAll()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.clone_setup_title, targetSpaceName))
+            .setView(setupBinding.root)
+            .setPositiveButton(R.string.clone_now) { _, _ ->
+                val chosenLabel = setupBinding.etCloneCustomName.text?.toString()?.trim()
+                    ?.takeIf { it.isNotEmpty() && it != item.name }
+                finishWithResult(item.packageName, chosenLabel)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun finishWithResult(source: String, customLabel: String? = null) {
         intent.putExtra("source", source)
         intent.putExtra("userID", userId)
+        if (!customLabel.isNullOrBlank()) {
+            intent.putExtra("customLabel", customLabel)
+        } else {
+            intent.removeExtra("customLabel")
+        }
         setResult(Activity.RESULT_OK, intent)
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         window.peekDecorView()?.let { imm.hideSoftInputFromWindow(it.windowToken, 0) }

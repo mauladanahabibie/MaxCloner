@@ -160,6 +160,42 @@
     <string name="theme_system">Ikuti sistem</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
+
+    <!-- Kategori, Mode Grid/List, Nama per Clone & Notifikasi -->
+    <string name="cat_all">Semua</string>
+    <string name="cat_social">Sosial &amp; Chat</string>
+    <string name="cat_games">Game</string>
+    <string name="cat_media">Media &amp; Video</string>
+    <string name="cat_finance">Keuangan &amp; Belanja</string>
+    <string name="cat_productivity">Alat &amp; Kerja</string>
+    <string name="cat_other">Lainnya</string>
+
+    <string name="layout_mode_list">Tampilan List</string>
+    <string name="layout_mode_grid2">Grid 2 baris/kolom</string>
+    <string name="layout_mode_grid3">Grid 3 kolom</string>
+    <string name="layout_mode_grid4">Grid 4 kolom</string>
+    <string name="layout_changed_msg">Tampilan: %s</string>
+    <string name="group_same_app_on">Aplikasi sama dikelompokkan</string>
+    <string name="group_same_app_off">Urutan daftar rata</string>
+    <string name="group_header_count">%d clone</string>
+    <string name="group_single_apps">Aplikasi satuan</string>
+    <string name="toggle_group_desc">Kelompokkan aplikasi sama</string>
+    <string name="toggle_layout_desc">Ganti tampilan grid atau list</string>
+
+    <string name="clone_setup_title">Clone Baru ke %s</string>
+    <string name="clone_name_hint">Nama clone (opsional)</string>
+    <string name="clone_now">Clone Sekarang</string>
+    <string name="rename_clone">Ubah Nama Clone</string>
+    <string name="reset_original_name">Nama Asli</string>
+    <string name="rename_clone_saved">Nama diubah ke %s</string>
+    <string name="pin_to_top">Sematkan di Atas</string>
+    <string name="unpin_from_top">Lepas Sematan</string>
+    <string name="pinned_badge">Disematkan</string>
+    <string name="change_category">Kategori Aplikasi</string>
+    <string name="category_current_value">%s</string>
+    <string name="clone_notifications_title">Notifikasi Clone</string>
+    <string name="clone_notifications_subtitle">Tampilkan notifikasi dari akun clone ini</string>
+    <string name="clone_notifications_muted">Dibisukan</string>
     <string name="floating_quick_switch_title">Pilih &amp; Pindah Clone</string>
     <string name="floating_go_home">Buka MaxCloner</string>
     <string name="floating_turn_off">Matikan</string>

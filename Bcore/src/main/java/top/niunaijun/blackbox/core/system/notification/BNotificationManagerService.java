@@ -7,20 +7,28 @@ import android.app.NotificationChannel;
 import android.app.NotificationChannelGroup;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.graphics.drawable.Icon;
 import android.os.Binder;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.RemoteException;
+import android.text.TextUtils;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import black.android.app.BRNotificationChannel;
 import black.android.app.BRNotificationChannelGroup;
+import black.android.app.BRNotificationM;
 import black.android.app.BRNotificationO;
 import black.android.app.NotificationChannelContext;
 import black.android.app.NotificationChannelGroupContext;
+import black.android.app.NotificationMContext;
 import black.android.app.NotificationOContext;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
@@ -39,6 +47,52 @@ public class BNotificationManagerService extends IBNotificationManagerService.St
 
     private final NotificationManager mRealNotificationManager =
             (NotificationManager) BlackBoxCore.getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+
+    private long mCachedMetaMtime = -1L;
+    private final Properties mCachedMetaProps = new Properties();
+    private final Object mMetaLock = new Object();
+
+    private String readMetadataProperty(String propKey) {
+        try {
+            File metaFile = new File(BlackBoxCore.getContext().getFilesDir(), "clone_metadata.properties");
+            if (!metaFile.isFile()) return null;
+            synchronized (mMetaLock) {
+                long mtime = metaFile.lastModified();
+                if (mtime != mCachedMetaMtime) {
+                    mCachedMetaProps.clear();
+                    try (FileInputStream fis = new FileInputStream(metaFile)) {
+                        mCachedMetaProps.load(fis);
+                    }
+                    mCachedMetaMtime = mtime;
+                }
+                String val = mCachedMetaProps.getProperty(propKey);
+                return val != null ? val.trim() : null;
+            }
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean isPackageNotificationEnabled(String packageName, int userId) {
+        if (TextUtils.isEmpty(packageName)) return true;
+        String val = readMetadataProperty("notif." + userId + "." + packageName);
+        return !"false".equalsIgnoreCase(val);
+    }
+
+    @Override
+    public void cancelAllNotifications(String packageName, int userId) {
+        if (TextUtils.isEmpty(packageName)) return;
+        NotificationRecord notificationRecord = getNotificationRecord(packageName, userId);
+        synchronized (notificationRecord.mIds) {
+            for (Integer id : notificationRecord.mIds) {
+                if (id != null) {
+                    mRealNotificationManager.cancel(id);
+                }
+            }
+            notificationRecord.mIds.clear();
+        }
+    }
 
     public static BNotificationManagerService get() {
         return sService;
@@ -169,24 +223,79 @@ public class BNotificationManagerService extends IBNotificationManagerService.St
     @Override
     public void enqueueNotificationWithTag(int id, String tag, Notification notification, int userId) {
         ProcessRecord processByPid = BProcessManagerService.get().findProcessByPid(Binder.getCallingPid());
-        if (processByPid == null)
+        if (processByPid == null || notification == null)
             return;
-        int notificationId = getNotificationId(userId, id, processByPid.getPackageName());
+        String pkg = processByPid.getPackageName();
+        if (!isPackageNotificationEnabled(pkg, userId)) {
+            return;
+        }
+        int notificationId = getNotificationId(userId, id, pkg);
+        String customLabel = readMetadataProperty("label." + userId + "." + pkg);
+        String spaceTag = !TextUtils.isEmpty(customLabel) ? customLabel : ("Space " + (userId + 1));
 
         if (BuildCompat.isOreo()) {
             NotificationOContext notificationOContext = BRNotificationO.get(notification);
-            
-            if (notificationOContext._check_mChannelId() != null) {
-                String blackChannelId = getBlackChannelId(notificationOContext.mChannelId(), userId);
-                notificationOContext._set_mChannelId(blackChannelId);
+            String origChannel = notificationOContext._check_mChannelId() != null
+                    ? notificationOContext.mChannelId()
+                    : null;
+            if (TextUtils.isEmpty(origChannel)) {
+                origChannel = "maxcloner_default";
             }
-            
+            String blackChannelId = getBlackChannelId(origChannel, userId);
+            notificationOContext._set_mChannelId(blackChannelId);
+
+            if (blackChannelId != null && mRealNotificationManager.getNotificationChannel(blackChannelId) == null) {
+                try {
+                    NotificationChannel fallbackChannel = new NotificationChannel(
+                            blackChannelId,
+                            spaceTag,
+                            NotificationManager.IMPORTANCE_DEFAULT
+                    );
+                    mRealNotificationManager.createNotificationChannel(fallbackChannel);
+                } catch (Throwable ignored) {
+                }
+            }
+
             if (notificationOContext._check_mGroupKey() != null) {
                 String blackGroupId = getBlackGroupId(notificationOContext.mGroupKey(), userId);
                 notificationOContext._set_mGroupKey(blackGroupId);
             }
         }
-        NotificationRecord notificationRecord = getNotificationRecord(processByPid.getPackageName(), userId);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                Context hostCtx = BlackBoxCore.getContext();
+                NotificationMContext mCtx = BRNotificationM.get(notification);
+                Icon smallIcon = mCtx._check_mSmallIcon() != null ? mCtx.mSmallIcon() : null;
+                boolean needsHostIcon = smallIcon == null
+                        || (smallIcon.getType() == Icon.TYPE_RESOURCE
+                        && !BlackBoxCore.getHostPkg().equals(smallIcon.getResPackage()));
+                if (needsHostIcon && hostCtx != null) {
+                    int iconRes = hostCtx.getResources().getIdentifier(
+                            "ic_bubble_switch", "drawable", BlackBoxCore.getHostPkg());
+                    if (iconRes == 0) {
+                        iconRes = hostCtx.getApplicationInfo().icon;
+                    }
+                    if (iconRes != 0) {
+                        mCtx._set_mSmallIcon(Icon.createWithResource(hostCtx, iconRes));
+                        notification.icon = iconRes;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        try {
+            if (notification.extras == null) {
+                notification.extras = new Bundle();
+            }
+            if (TextUtils.isEmpty(notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))) {
+                notification.extras.putString(Notification.EXTRA_SUB_TEXT, spaceTag);
+            }
+        } catch (Throwable ignored) {
+        }
+
+        NotificationRecord notificationRecord = getNotificationRecord(pkg, userId);
         synchronized (notificationRecord.mIds) {
             notificationRecord.mIds.add(notificationId);
         }

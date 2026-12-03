@@ -18,6 +18,8 @@ import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.bean.InstallOutcome
 import top.niunaijun.blackboxa.bean.InstalledAppBean
+import top.niunaijun.blackboxa.util.AppCategoryDetector
+import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.MemoryManager
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.ShortcutUtil
@@ -219,6 +221,7 @@ class AppsRepository {
             val rawItems = mutableListOf<AppInfo>()
             val lookupMap = mutableMapOf<Pair<Int, String>, AppInfo>()
 
+            val ctx = App.getContext()
             for (user in users) {
                 val apps = fetchAppsForUserWithRetry(blackBoxCore, user.id) ?: continue
                 for (applicationInfo in apps) {
@@ -227,16 +230,27 @@ class AppsRepository {
                     val userIds = pkgUserMap[pkg].orEmpty()
                     val totalClones = userIds.size.coerceAtLeast(1)
                     val cloneIndex = (userIds.indexOf(user.id).takeIf { it >= 0 } ?: 0) + 1
+                    val originalLabel = safeLoadAppLabel(applicationInfo)
+                    val displayName = CloneMetadataStore.resolveDisplayName(ctx, user.id, pkg, originalLabel)
+                    val cat = AppCategoryDetector.detect(
+                        applicationInfo,
+                        pkg,
+                        CloneMetadataStore.getCategoryOverride(ctx, user.id, pkg)
+                    )
 
                     val info = AppInfo(
-                        name = safeLoadAppLabel(applicationInfo),
+                        name = displayName,
                         icon = safeLoadAppIcon(applicationInfo),
                         packageName = pkg,
                         sourceDir = applicationInfo.sourceDir ?: "",
                         isXpModule = false,
                         userId = user.id,
                         cloneIndex = cloneIndex,
-                        totalClones = totalClones
+                        totalClones = totalClones,
+                        originalName = originalLabel,
+                        categoryId = cat.id,
+                        isFavorite = CloneMetadataStore.isPinnedFavorite(ctx, user.id, pkg),
+                        notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, user.id, pkg)
                     )
                     rawItems.add(info)
                     lookupMap[user.id to pkg] = info
@@ -307,6 +321,7 @@ class AppsRepository {
                 applicationList
             }
 
+            val ctx = App.getContext()
             val appInfoList = mutableListOf<AppInfo>()
             sortedApplicationList.forEachIndexed { index, applicationInfo ->
                 try {
@@ -318,17 +333,28 @@ class AppsRepository {
                     val userIds = pkgUserMap[pkg].orEmpty()
                     val totalClones = userIds.size.coerceAtLeast(1)
                     val cloneIndex = (userIds.indexOf(userId).takeIf { it >= 0 } ?: 0) + 1
+                    val originalLabel = safeLoadAppLabel(applicationInfo)
+                    val displayName = CloneMetadataStore.resolveDisplayName(ctx, userId, pkg, originalLabel)
+                    val cat = AppCategoryDetector.detect(
+                        applicationInfo,
+                        pkg,
+                        CloneMetadataStore.getCategoryOverride(ctx, userId, pkg)
+                    )
 
                     appInfoList.add(
                         AppInfo(
-                            name = safeLoadAppLabel(applicationInfo),
+                            name = displayName,
                             icon = safeLoadAppIcon(applicationInfo),
                             packageName = pkg,
                             sourceDir = applicationInfo.sourceDir ?: "",
                             isXpModule = false,
                             userId = userId,
                             cloneIndex = cloneIndex,
-                            totalClones = totalClones
+                            totalClones = totalClones,
+                            originalName = originalLabel,
+                            categoryId = cat.id,
+                            isFavorite = CloneMetadataStore.isPinnedFavorite(ctx, userId, pkg),
+                            notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, userId, pkg)
                         )
                     )
                 } catch (e: Exception) {
@@ -373,7 +399,8 @@ class AppsRepository {
     fun installApk(
         source: String,
         requestedUserId: Int,
-        outcomeLiveData: MutableLiveData<InstallOutcome?>
+        outcomeLiveData: MutableLiveData<InstallOutcome?>,
+        customLabel: String? = null
     ) {
         try {
             val isUriSource = URLUtil.isContentUrl(source) || URLUtil.isValidUrl(source)
@@ -441,6 +468,14 @@ class AppsRepository {
             }
 
             if (installResult.success) {
+                if (!customLabel.isNullOrBlank()) {
+                    CloneMetadataStore.setCustomLabel(
+                        App.getContext(),
+                        targetUserId,
+                        installResult.packageName,
+                        customLabel
+                    )
+                }
                 updateAppSortList(targetUserId, installResult.packageName, true)
                 RecentClonesStore.recordClone(App.getContext(), targetUserId, installResult.packageName)
                 outcomeLiveData.postValue(
@@ -486,6 +521,7 @@ class AppsRepository {
             BlackBoxCore.get().uninstallPackageAsUser(packageName, userID)
             ShortcutUtil.disableShortcut(App.getContext(), userID, packageName)
             RecentClonesStore.removeClone(App.getContext(), userID, packageName)
+            CloneMetadataStore.removeCloneMetadata(App.getContext(), userID, packageName)
             updateAppSortList(userID, packageName, false)
             scanUser()
             outcomeLiveData.postValue(

@@ -177,4 +177,30 @@ public class INotificationManagerProxy extends BinderInvocationStub {
             return ParceledListSliceCompat.create(notificationChannelGroups);
         }
     }
+
+    @ProxyMethod("areNotificationsEnabledForPackage")
+    public static class AreNotificationsEnabledForPackage extends MethodHook {
+
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (!BNotificationManager.get().isPackageNotificationEnabled(
+                    BActivityThread.getAppPackageName(), BActivityThread.getUserId())) {
+                return false;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("areNotificationsEnabled")
+    public static class AreNotificationsEnabled extends MethodHook {
+
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (!BNotificationManager.get().isPackageNotificationEnabled(
+                    BActivityThread.getAppPackageName(), BActivityThread.getUserId())) {
+                return false;
+            }
+            return method.invoke(who, args);
+        }
+    }
 }

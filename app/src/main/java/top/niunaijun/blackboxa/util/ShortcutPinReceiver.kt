@@ -13,6 +13,7 @@ class ShortcutPinReceiver : BroadcastReceiver() {
         val label = intent.getStringExtra(ShortcutUtil.EXTRA_LABEL) ?: pkg
 
         ShortcutUtil.markShortcutPinned(context, userId, pkg)
+        CloneMetadataStore.invalidateShortcutLabelCache()
         Toast.makeText(
             context.applicationContext,
             context.getString(R.string.shortcut_added_toast, label),

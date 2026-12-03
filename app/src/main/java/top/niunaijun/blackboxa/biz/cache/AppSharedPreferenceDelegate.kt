@@ -50,22 +50,23 @@ open class AppSharedPreferenceDelegate<Data>(
     }
 
     protected fun putData(key: String, value: Data?) {
-        mSharedPreferences.edit {
-            if (value == null) {
-                remove(key)
-            } else {
-                when (value) {
-                    is Int -> putInt(key, value)
-                    is Long -> putLong(key, value)
-                    is Float -> putFloat(key, value)
-                    is String -> putString(key, value)
-                    is Boolean -> putBoolean(key, value)
-                    else ->
-                            throw IllegalArgumentException(
-                                    "This type $default can not be saved into Preferences"
-                            )
-                }
+        val editor = mSharedPreferences.edit()
+        if (value == null) {
+            editor.remove(key)
+        } else {
+            when (value) {
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                else ->
+                    throw IllegalArgumentException(
+                        "This type $default can not be saved into Preferences"
+                    )
             }
         }
+        // Flush synchronously so user settings survive immediate app force-close or process kill.
+        editor.commit()
     }
 }

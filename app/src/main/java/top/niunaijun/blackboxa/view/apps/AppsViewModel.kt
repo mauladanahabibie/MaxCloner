@@ -47,9 +47,9 @@ class AppsViewModel(private val repo: AppsRepository) : BaseViewModel() {
         attemptLoad()
     }
 
-    fun install(source: String, userID: Int) {
+    fun install(source: String, userID: Int, customLabel: String? = null) {
         launchOnUI {
-            repo.installApk(source, userID, outcomeLiveData)
+            repo.installApk(source, userID, outcomeLiveData, customLabel)
         }
     }
 

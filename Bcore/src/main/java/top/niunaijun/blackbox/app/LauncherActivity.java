@@ -16,6 +16,9 @@ import android.util.Log;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.view.animation.OvershootInterpolator;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.Properties;
 
 
 public class LauncherActivity extends Activity {
@@ -89,6 +92,7 @@ public class LauncherActivity extends Activity {
             } catch (Exception e) {
                 Slog.w(TAG, "Failed to load app icon or name for " + packageName + ": " + e.getMessage());
             }
+            appName = resolveCustomCloneName(userId, packageName, appName);
             setContentView(R.layout.activity_launcher);
             ImageView iconView = findViewById(R.id.iv_icon);
             TextView nameView = findViewById(R.id.tv_app_name);
@@ -131,6 +135,23 @@ public class LauncherActivity extends Activity {
     }
 
     
+    private String resolveCustomCloneName(int userId, String packageName, String fallback) {
+        try {
+            File metaFile = new File(getFilesDir(), "clone_metadata.properties");
+            if (!metaFile.isFile()) return fallback;
+            Properties props = new Properties();
+            try (FileInputStream fis = new FileInputStream(metaFile)) {
+                props.load(fis);
+            }
+            String custom = props.getProperty("label." + userId + "." + packageName);
+            if (custom != null && !custom.trim().isEmpty()) {
+                return custom.trim();
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
     private PackageInfo getPackageInfoWithFallback(String packageName, int userId) {
         try {
             

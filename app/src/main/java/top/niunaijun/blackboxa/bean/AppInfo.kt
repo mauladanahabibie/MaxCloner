@@ -10,5 +10,9 @@ data class AppInfo(
     val isXpModule: Boolean,
     val userId: Int = 0,
     val cloneIndex: Int = 1,
-    val totalClones: Int = 1
+    val totalClones: Int = 1,
+    val originalName: String = name,
+    val categoryId: String = "other",
+    val isFavorite: Boolean = false,
+    val notificationsEnabled: Boolean = true
 )

@@ -81,7 +81,8 @@ object CloneBackupManager {
         val appName: String,
         val userId: Int,
         val spaceRemark: String? = null,
-        val versionCode: Long = 0L
+        val versionCode: Long = 0L,
+        val customLabel: String? = null
     )
 
     data class CloneBackupEntry(
@@ -91,7 +92,8 @@ object CloneBackupManager {
         val userId: Int,
         val spaceRemark: String?,
         val versionCode: Long,
-        val hasEmbeddedApk: Boolean
+        val hasEmbeddedApk: Boolean,
+        val customLabel: String? = null
     )
 
     data class BackupManifest(
@@ -223,7 +225,8 @@ object CloneBackupManager {
                         userId = target.userId,
                         spaceRemark = target.spaceRemark,
                         versionCode = target.versionCode,
-                        hasEmbeddedApk = hasEmbeddedApk
+                        hasEmbeddedApk = hasEmbeddedApk,
+                        customLabel = target.customLabel
                     )
                 )
 
@@ -233,6 +236,9 @@ object CloneBackupManager {
                 manifestProps.setProperty("${keyPrefix}userId", target.userId.toString())
                 if (!target.spaceRemark.isNullOrBlank()) {
                     manifestProps.setProperty("${keyPrefix}spaceRemark", target.spaceRemark)
+                }
+                if (!target.customLabel.isNullOrBlank()) {
+                    manifestProps.setProperty("${keyPrefix}customLabel", target.customLabel)
                 }
                 manifestProps.setProperty("${keyPrefix}versionCode", target.versionCode.toString())
                 manifestProps.setProperty("${keyPrefix}hasEmbeddedApk", hasEmbeddedApk.toString())
@@ -292,7 +298,8 @@ object CloneBackupManager {
                     userId = props.getProperty("${prefix}userId")?.toIntOrNull() ?: 0,
                     spaceRemark = props.getProperty("${prefix}spaceRemark"),
                     versionCode = props.getProperty("${prefix}versionCode")?.toLongOrNull() ?: 0L,
-                    hasEmbeddedApk = props.getProperty("${prefix}hasEmbeddedApk")?.toBoolean() ?: false
+                    hasEmbeddedApk = props.getProperty("${prefix}hasEmbeddedApk")?.toBoolean() ?: false,
+                    customLabel = props.getProperty("${prefix}customLabel")?.takeIf { it.isNotBlank() }
                 )
             )
         }
@@ -312,7 +319,8 @@ object CloneBackupManager {
         accountsImporter: (targetUserId: Int, data: ByteArray) -> Boolean = { _, _ -> true },
         remarkRestorer: (targetUserId: Int, remark: String) -> Unit = { _, _ -> },
         stopHook: (String, Int) -> Unit = { _, _ -> },
-        postInstallHook: (pkg: String, targetUserId: Int) -> Unit = { _, _ -> }
+        postInstallHook: (pkg: String, targetUserId: Int) -> Unit = { _, _ -> },
+        labelRestorer: (pkg: String, targetUserId: Int, customLabel: String) -> Unit = { _, _, _ -> }
     ): ImportResult {
         val manifest = backupStreamFactory().use { readManifestFromStream(it) }
         val stagingRoot = File(env.virtualRoot, "cache/backup_import_${System.nanoTime()}").apply {
@@ -404,6 +412,10 @@ object CloneBackupManager {
                     remarkRestorer(targetUserId, it)
                 }
 
+                cloneEntry.customLabel?.takeIf { it.isNotBlank() }?.let {
+                    labelRestorer(cloneEntry.packageName, targetUserId, it)
+                }
+
                 postInstallHook(cloneEntry.packageName, targetUserId)
                 restoredItems.add(
                     ImportedCloneItem(
@@ -447,7 +459,8 @@ object CloneBackupManager {
             appName = info.name,
             userId = info.userId,
             spaceRemark = AppManager.getCustomSpaceRemark(info.userId),
-            versionCode = versionCode
+            versionCode = versionCode,
+            customLabel = CloneMetadataStore.getCustomLabel(context, info.userId, info.packageName)
         )
         val out = context.contentResolver.openOutputStream(outputUri)
             ?: throw IllegalStateException("Unable to open destination file")
@@ -485,7 +498,8 @@ object CloneBackupManager {
                         appName = appName,
                         userId = user.id,
                         spaceRemark = AppManager.getCustomSpaceRemark(user.id),
-                        versionCode = versionCode
+                        versionCode = versionCode,
+                        customLabel = CloneMetadataStore.getCustomLabel(context, user.id, pkg)
                     )
                 )
             }
@@ -553,6 +567,9 @@ object CloneBackupManager {
             stopHook = { pkg, uid -> core.stopPackage(pkg, uid) },
             postInstallHook = { pkg, targetUserId ->
                 RecentClonesStore.recordClone(context, targetUserId, pkg)
+            },
+            labelRestorer = { pkg, targetUserId, customLabel ->
+                CloneMetadataStore.setCustomLabel(context, targetUserId, pkg, customLabel)
             }
         )
     }

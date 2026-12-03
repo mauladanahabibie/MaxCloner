@@ -7,23 +7,31 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
-import cbfg.rvadapter.RVAdapter
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.fake.frameworks.BNotificationManager
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.data.AppsRepository
+import top.niunaijun.blackboxa.databinding.DialogCloneSetupBinding
+import top.niunaijun.blackboxa.databinding.DialogRenameCloneBinding
 import top.niunaijun.blackboxa.databinding.FragmentAppsBinding
 import top.niunaijun.blackboxa.databinding.SheetAppActionsBinding
+import top.niunaijun.blackboxa.util.AppCategoryDetector
+import top.niunaijun.blackboxa.util.CloneLayoutMode
+import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.InjectionUtil
 import top.niunaijun.blackboxa.util.ShortcutUtil
+import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.base.LoadingActivity
@@ -35,7 +43,7 @@ class AppsFragment : Fragment() {
         get() = arguments?.getInt("userID", ALL_USERS_ID) ?: ALL_USERS_ID
 
     private lateinit var viewModel: AppsViewModel
-    private lateinit var mAdapter: RVAdapter<AppInfo>
+    private lateinit var displayAdapter: CloneDisplayAdapter
     private lateinit var recentAdapter: RecentClonesAdapter
     private val viewBinding: FragmentAppsBinding by inflate()
 
@@ -43,6 +51,8 @@ class AppsFragment : Fragment() {
     private var recentList: List<AppInfo> = emptyList()
     private var currentSearchQuery: String = ""
     private var pendingInstallSource: String? = null
+    private var pendingInstallLabel: String? = null
+    private var appliedLayoutMode: CloneLayoutMode? = null
 
     companion object {
         private const val TAG = "AppsFragment"
@@ -67,7 +77,7 @@ class AppsFragment : Fragment() {
     ): View {
         recentAdapter = RecentClonesAdapter(
             onOpenClick = { app -> launchApp(app) },
-            onQuickCloneClick = { app -> installApk(app.packageName) },
+            onQuickCloneClick = { app -> promptQuickClone(app) },
             onLongClick = { app -> showAppActionsSheet(app) }
         )
         viewBinding.rvRecentClones.layoutManager = LinearLayoutManager(
@@ -77,22 +87,44 @@ class AppsFragment : Fragment() {
         )
         viewBinding.rvRecentClones.adapter = recentAdapter
 
-        mAdapter = RVAdapter<AppInfo>(
-            requireContext(),
-            AppsAdapter(
-                showCloneBadgeAlways = (userID == ALL_USERS_ID),
-                onMoreClick = { app -> showAppActionsSheet(app) },
-                onQuickCloneClick = { app -> installApk(app.packageName) }
-            )
-        ).bind(viewBinding.recyclerView)
-
-        val layoutManager = LinearLayoutManager(requireContext()).apply {
-            isItemPrefetchEnabled = true
-            initialPrefetchItemCount = 8
+        displayAdapter = CloneDisplayAdapter(
+            onOpenClick = { app -> launchApp(app) },
+            onMoreClick = { app -> showAppActionsSheet(app) },
+            onQuickCloneClick = { app -> promptQuickClone(app) },
+            onGroupQuickCloneClick = { pkg ->
+                val rep = fullAppList.firstOrNull { it.packageName == pkg }
+                if (rep != null) promptQuickClone(rep) else installApk(pkg)
+            }
+        ).apply {
+            showSpaceAlways = (userID == ALL_USERS_ID)
         }
-        viewBinding.recyclerView.layoutManager = layoutManager
-        viewBinding.recyclerView.adapter = mAdapter
-        viewBinding.recyclerView.setItemViewCacheSize(20)
+
+        viewBinding.recyclerView.adapter = displayAdapter
+        viewBinding.recyclerView.setItemViewCacheSize(24)
+        ensureLayoutManager(UiPreferencesStore.getMainLayoutMode(requireContext()))
+
+        viewBinding.btnToggleGroup.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            val next = !UiPreferencesStore.isMainGroupSameApp(ctx)
+            UiPreferencesStore.setMainGroupSameApp(ctx, next)
+            syncFilterBarButtons()
+            applyFilterAndUpdateUi()
+            showStatusSnackbar(
+                getString(if (next) R.string.group_same_app_on else R.string.group_same_app_off)
+            )
+        }
+
+        viewBinding.btnCycleLayout.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            val nextMode = UiPreferencesStore.getMainLayoutMode(ctx).next()
+            UiPreferencesStore.setMainLayoutMode(ctx, nextMode)
+            ensureLayoutManager(nextMode)
+            syncFilterBarButtons()
+            applyFilterAndUpdateUi()
+            showStatusSnackbar(
+                getString(R.string.layout_changed_msg, getString(nextMode.labelRes))
+            )
+        }
 
         viewBinding.scrollContainer.setOnScrollChangeListener(
             NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
@@ -105,17 +137,11 @@ class AppsFragment : Fragment() {
             }
         )
 
-        mAdapter.setItemClickListener { _, data, _ ->
-            launchApp(data)
-        }
-        mAdapter.setItemLongClickListener { _, data, _ ->
-            showAppActionsSheet(data)
-        }
-
         viewBinding.btnCloneFirst.setOnClickListener {
             (activity as? MainActivity)?.openAppChooserForCurrentSpace()
         }
 
+        syncFilterBarButtons()
         return viewBinding.root
     }
 
@@ -123,8 +149,10 @@ class AppsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         initData()
         pendingInstallSource?.let { source ->
+            val label = pendingInstallLabel
             pendingInstallSource = null
-            installApk(source)
+            pendingInstallLabel = null
+            installApk(source, label)
         }
     }
 
@@ -144,8 +172,11 @@ class AppsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        if (this::mAdapter.isInitialized) {
-            mAdapter.notifyDataSetChanged()
+        val ctx = context ?: return
+        ensureLayoutManager(UiPreferencesStore.getMainLayoutMode(ctx))
+        syncFilterBarButtons()
+        if (this::displayAdapter.isInitialized) {
+            applyFilterAndUpdateUi()
         }
     }
 
@@ -159,8 +190,92 @@ class AppsFragment : Fragment() {
 
     fun setSearchQuery(query: String) {
         currentSearchQuery = query.trim()
-        if (this::mAdapter.isInitialized && view != null) {
+        if (this::displayAdapter.isInitialized && view != null) {
             applyFilterAndUpdateUi()
+        }
+    }
+
+    private fun ensureLayoutManager(mode: CloneLayoutMode) {
+        val ctx = context ?: return
+        if (appliedLayoutMode == mode && viewBinding.recyclerView.layoutManager != null) return
+        appliedLayoutMode = mode
+        viewBinding.recyclerView.layoutManager =
+            CloneDisplayAdapter.createLayoutManager(ctx, mode, displayAdapter)
+    }
+
+    private fun syncFilterBarButtons() {
+        val ctx = context ?: return
+        val grouped = UiPreferencesStore.isMainGroupSameApp(ctx)
+        val layoutMode = UiPreferencesStore.getMainLayoutMode(ctx)
+
+        val groupTint = ContextCompat.getColor(
+            ctx,
+            if (grouped) R.color.mc_primary else R.color.mc_text_secondary
+        )
+        ImageViewCompat.setImageTintList(
+            viewBinding.btnToggleGroup,
+            android.content.res.ColorStateList.valueOf(groupTint)
+        )
+
+        val layoutIcon = if (layoutMode == CloneLayoutMode.LIST) {
+            R.drawable.ic_view_grid
+        } else {
+            R.drawable.ic_view_list
+        }
+        viewBinding.btnCycleLayout.setImageResource(layoutIcon)
+        val layoutTint = ContextCompat.getColor(
+            ctx,
+            if (layoutMode != CloneLayoutMode.LIST) R.color.mc_primary else R.color.mc_text_secondary
+        )
+        ImageViewCompat.setImageTintList(
+            viewBinding.btnCycleLayout,
+            android.content.res.ColorStateList.valueOf(layoutTint)
+        )
+    }
+
+    private fun rebuildCategoryChips() {
+        val ctx = context ?: return
+        val chipGroup = viewBinding.categoryChipGroup
+        chipGroup.removeAllViews()
+
+        val presentIds = fullAppList.mapTo(mutableSetOf()) { it.categoryId }
+        val savedCategory = UiPreferencesStore.getMainCategory(ctx)
+        val effectiveCategory = if (savedCategory != AppCategoryDetector.AppCategory.ALL.id &&
+            savedCategory !in presentIds
+        ) {
+            AppCategoryDetector.AppCategory.ALL.id
+        } else {
+            savedCategory
+        }
+
+        val visibleCategories = buildList {
+            add(AppCategoryDetector.AppCategory.ALL)
+            AppCategoryDetector.selectableCategories().forEach { cat ->
+                if (cat.id in presentIds) add(cat)
+            }
+        }
+
+        for (category in visibleCategories) {
+            val chip = Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId()
+                text = getString(category.labelRes)
+                isCheckable = true
+                isChecked = (category.id == effectiveCategory)
+                chipBackgroundColor = ContextCompat.getColorStateList(ctx, R.color.bg_space_chip_selector)
+                chipStrokeColor = ContextCompat.getColorStateList(ctx, R.color.stroke_space_chip_selector)
+                chipStrokeWidth = resources.displayMetrics.density
+                setTextColor(ContextCompat.getColorStateList(ctx, R.color.text_space_chip_selector))
+                isCheckedIconVisible = false
+                setEnsureMinTouchTargetSize(true)
+                chipMinHeight = 36f * resources.displayMetrics.density
+                chipCornerRadius = 8f * resources.displayMetrics.density
+                setOnClickListener {
+                    UiPreferencesStore.setMainCategory(ctx, category.id)
+                    rebuildCategoryChips()
+                    applyFilterAndUpdateUi()
+                }
+            }
+            chipGroup.addView(chip)
         }
     }
 
@@ -172,6 +287,7 @@ class AppsFragment : Fragment() {
             viewBinding.loadingIndicator.visibility = View.GONE
             if (apps != null) {
                 fullAppList = apps
+                rebuildCategoryChips()
                 applyFilterAndUpdateUi()
                 (activity as? MainActivity)?.refreshSpaceChips()
             }
@@ -182,7 +298,7 @@ class AppsFragment : Fragment() {
             if (this::recentAdapter.isInitialized) {
                 recentAdapter.submitList(recentList)
             }
-            if (this::mAdapter.isInitialized && view != null) {
+            if (this::displayAdapter.isInitialized && view != null) {
                 updateRecentVisibility()
             }
         }
@@ -228,9 +344,7 @@ class AppsFragment : Fragment() {
 
         if (AppManager.mBlackBoxLoader.autoPinShortcut()) {
             val result = ShortcutUtil.requestAutoPinShortcut(ctx, actualUserId, clonedApp)
-            if (this::mAdapter.isInitialized) {
-                mAdapter.notifyDataSetChanged()
-            }
+            applyFilterAndUpdateUi()
             when (result) {
                 ShortcutUtil.PinResult.PERMISSION_REQUIRED,
                 ShortcutUtil.PinResult.UNSUPPORTED -> {
@@ -262,29 +376,47 @@ class AppsFragment : Fragment() {
     }
 
     private fun updateRecentVisibility() {
+        val ctx = context
+        val categoryId = ctx?.let { UiPreferencesStore.getMainCategory(it) }
+            ?: AppCategoryDetector.AppCategory.ALL.id
         val showRecents = userID == ALL_USERS_ID &&
             recentList.isNotEmpty() &&
             currentSearchQuery.isBlank() &&
+            categoryId == AppCategoryDetector.AppCategory.ALL.id &&
             fullAppList.size >= 4
         viewBinding.recentSectionContainer.visibility = if (showRecents) View.VISIBLE else View.GONE
         viewBinding.tvAppsSectionHeader.visibility = if (showRecents) View.VISIBLE else View.GONE
     }
 
     private fun applyFilterAndUpdateUi() {
-        val filtered = if (currentSearchQuery.isBlank()) {
-            fullAppList
+        val ctx = context ?: return
+        val layoutMode = UiPreferencesStore.getMainLayoutMode(ctx)
+        val groupSameApp = UiPreferencesStore.isMainGroupSameApp(ctx)
+        val savedCat = UiPreferencesStore.getMainCategory(ctx)
+        val presentCats = fullAppList.mapTo(mutableSetOf()) { it.categoryId }
+        val activeCat = if (savedCat != AppCategoryDetector.AppCategory.ALL.id && savedCat !in presentCats) {
+            AppCategoryDetector.AppCategory.ALL.id
         } else {
-            fullAppList.filter {
-                it.name.contains(currentSearchQuery, ignoreCase = true) ||
-                    it.packageName.contains(currentSearchQuery, ignoreCase = true)
-            }
+            savedCat
         }
 
-        mAdapter.setItems(filtered)
+        ensureLayoutManager(layoutMode)
+
+        val rows = CloneDisplayHelper.buildDisplayRows(
+            clones = fullAppList,
+            searchQuery = currentSearchQuery,
+            categoryId = activeCat,
+            groupSameApp = groupSameApp,
+            singletonsHeaderTitle = getString(R.string.group_single_apps),
+            spaceNameResolver = { uid -> AppManager.getSpaceDisplayName(uid) }
+        )
+
+        displayAdapter.submitRows(rows, layoutMode)
         updateRecentVisibility()
 
         when {
             fullAppList.isEmpty() -> {
+                viewBinding.filterViewBar.visibility = View.GONE
                 viewBinding.scrollContainer.visibility = View.GONE
                 viewBinding.emptySearchContainer.visibility = View.GONE
                 viewBinding.emptyStateContainer.visibility = View.VISIBLE
@@ -297,17 +429,100 @@ class AppsFragment : Fragment() {
                     )
                 }
             }
-            filtered.isEmpty() -> {
+            rows.isEmpty() -> {
+                viewBinding.filterViewBar.visibility = View.VISIBLE
                 viewBinding.scrollContainer.visibility = View.GONE
                 viewBinding.emptyStateContainer.visibility = View.GONE
                 viewBinding.emptySearchContainer.visibility = View.VISIBLE
             }
             else -> {
+                viewBinding.filterViewBar.visibility = View.VISIBLE
                 viewBinding.emptyStateContainer.visibility = View.GONE
                 viewBinding.emptySearchContainer.visibility = View.GONE
                 viewBinding.scrollContainer.visibility = View.VISIBLE
             }
         }
+    }
+
+    private fun promptQuickClone(info: AppInfo) {
+        val ctx = context ?: return
+        val nextUserId = (activity as? MainActivity)?.getNextCloneTargetUserId(info.packageName)
+            ?: (info.userId + 1)
+        val targetSpaceName = AppManager.getSpaceDisplayName(nextUserId)
+        val baseOriginal = info.originalName.ifBlank { info.name }
+
+        val setupBinding = DialogCloneSetupBinding.inflate(layoutInflater)
+        setupBinding.ivCloneSetupIcon.setImageDrawable(
+            info.icon ?: ContextCompat.getDrawable(ctx, R.drawable.ic_brand_logo)
+        )
+        setupBinding.tvCloneSetupOriginalName.text = baseOriginal
+        setupBinding.tvCloneSetupTargetSpace.text = targetSpaceName
+
+        val suggested = "$baseOriginal ${info.totalClones + 1}"
+        setupBinding.etCloneCustomName.setText(suggested)
+        setupBinding.etCloneCustomName.selectAll()
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(getString(R.string.clone_setup_title, targetSpaceName))
+            .setView(setupBinding.root)
+            .setPositiveButton(R.string.clone_now) { _, _ ->
+                val chosenLabel = setupBinding.etCloneCustomName.text?.toString()?.trim()
+                    ?.takeIf { it.isNotEmpty() && it != baseOriginal }
+                installApk(info.packageName, chosenLabel)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showRenameCloneDialog(info: AppInfo) {
+        val ctx = context ?: return
+        val renameBinding = DialogRenameCloneBinding.inflate(layoutInflater)
+        renameBinding.etRenameClone.setText(info.name)
+        renameBinding.etRenameClone.selectAll()
+
+        val applyNewName: (String?) -> Unit = { chosen ->
+            CloneMetadataStore.setCustomLabel(ctx, info.userId, info.packageName, chosen)
+            val resolved = chosen?.trim()?.takeIf { it.isNotEmpty() } ?: info.originalName
+            ShortcutUtil.updatePinnedShortcutLabelIfPresent(ctx, info.userId, info, resolved)
+            (activity as? MainActivity)?.refreshAllFragments()
+            showStatusSnackbar(getString(R.string.rename_clone_saved, resolved))
+        }
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.rename_clone)
+            .setView(renameBinding.root)
+            .setPositiveButton(R.string.done) { _, _ ->
+                val typed = renameBinding.etRenameClone.text?.toString()?.trim()
+                val normalized = typed?.takeIf { it.isNotEmpty() && it != info.originalName }
+                applyNewName(normalized)
+            }
+            .setNeutralButton(R.string.reset_original_name) { _, _ ->
+                applyNewName(null)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showCategoryPickerDialog(info: AppInfo) {
+        val ctx = context ?: return
+        val categories = AppCategoryDetector.selectableCategories()
+        val labels = categories.map { getString(it.labelRes) }.toTypedArray()
+        val currentIdx = categories.indexOfFirst { it.id == info.categoryId }.coerceAtLeast(0)
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.change_category)
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                CloneMetadataStore.setCategoryOverride(
+                    ctx,
+                    info.userId,
+                    info.packageName,
+                    categories[which].id
+                )
+                dialog.dismiss()
+                (activity as? MainActivity)?.refreshAllFragments()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showAppActionsSheet(info: AppInfo) {
@@ -321,7 +536,11 @@ class AppsFragment : Fragment() {
             info.icon ?: ContextCompat.getDrawable(ctx, R.drawable.ic_brand_logo)
         )
         sheetBinding.tvSheetAppName.text = info.name
-        sheetBinding.tvSheetPackage.text = info.packageName
+        sheetBinding.tvSheetPackage.text = if (info.name != info.originalName && info.originalName.isNotBlank()) {
+            "${info.originalName} · ${info.packageName}"
+        } else {
+            info.packageName
+        }
         sheetBinding.tvSheetSpace.text = AppManager.getSpaceDisplayName(appUserId)
 
         val isPinned = ShortcutUtil.isShortcutPinned(ctx, appUserId, info.packageName)
@@ -339,6 +558,26 @@ class AppsFragment : Fragment() {
                 ContextCompat.getColor(ctx, R.color.mc_text_secondary)
             )
             sheetBinding.tvAddHomeTitle.text = getString(R.string.add_to_home_screen)
+        }
+
+        val currentCategory = AppCategoryDetector.AppCategory.fromId(info.categoryId)
+            ?: AppCategoryDetector.AppCategory.OTHER
+        sheetBinding.tvSheetCategoryValue.text = getString(currentCategory.labelRes)
+        sheetBinding.tvPinFavoriteTitle.setText(
+            if (info.isFavorite) R.string.unpin_from_top else R.string.pin_to_top
+        )
+
+        sheetBinding.switchCloneNotifications.setOnCheckedChangeListener(null)
+        sheetBinding.switchCloneNotifications.isChecked = info.notificationsEnabled
+        sheetBinding.switchCloneNotifications.setOnCheckedChangeListener { _, isChecked ->
+            CloneMetadataStore.setNotificationEnabled(ctx, appUserId, info.packageName, isChecked)
+            if (!isChecked) {
+                runCatching { BNotificationManager.get().cancelAllNotifications(info.packageName, appUserId) }
+            }
+            (activity as? MainActivity)?.refreshAllFragments()
+        }
+        sheetBinding.rowCloneNotifications.setOnClickListener {
+            sheetBinding.switchCloneNotifications.toggle()
         }
 
         val nextUserId = (activity as? MainActivity)?.getNextCloneTargetUserId(info.packageName)
@@ -361,9 +600,7 @@ class AppsFragment : Fragment() {
                         showStatusSnackbar(getString(R.string.shortcut_updated_toast, info.name))
                     }
                 }
-                if (this::mAdapter.isInitialized) {
-                    mAdapter.notifyDataSetChanged()
-                }
+                (activity as? MainActivity)?.refreshAllFragments()
             }
         }
 
@@ -372,9 +609,25 @@ class AppsFragment : Fragment() {
             launchApp(info)
         }
 
+        sheetBinding.actionRenameClone.setOnClickListener {
+            dialog.dismiss()
+            showRenameCloneDialog(info)
+        }
+
+        sheetBinding.actionPinFavorite.setOnClickListener {
+            dialog.dismiss()
+            CloneMetadataStore.setPinnedFavorite(ctx, appUserId, info.packageName, !info.isFavorite)
+            (activity as? MainActivity)?.refreshAllFragments()
+        }
+
+        sheetBinding.actionChangeCategory.setOnClickListener {
+            dialog.dismiss()
+            showCategoryPickerDialog(info)
+        }
+
         sheetBinding.actionCloneNextSpace.setOnClickListener {
             dialog.dismiss()
-            installApk(info.packageName)
+            promptQuickClone(info)
         }
 
         sheetBinding.actionExportClone.setOnClickListener {
@@ -454,14 +707,15 @@ class AppsFragment : Fragment() {
             .show()
     }
 
-    fun installApk(source: String) {
+    fun installApk(source: String, customLabel: String? = null) {
         if (!this::viewModel.isInitialized) {
             pendingInstallSource = source
+            pendingInstallLabel = customLabel
             return
         }
         try {
             showLoading(getString(R.string.cloning_app_progress))
-            viewModel.install(source, userID)
+            viewModel.install(source, userID, customLabel)
         } catch (e: Exception) {
             Log.e(TAG, "Error installing APK: ${e.message}")
             hideLoading()

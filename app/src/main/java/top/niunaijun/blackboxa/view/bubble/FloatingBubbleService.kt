@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -23,17 +24,18 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import android.widget.ImageView
+import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,13 +46,20 @@ import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
+import top.niunaijun.blackboxa.util.AppCategoryDetector
+import top.niunaijun.blackboxa.util.CloneLayoutMode
+import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.RecentClonesStore
+import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.view.apps.CloneDisplayAdapter
+import top.niunaijun.blackboxa.view.apps.CloneDisplayHelper
 import top.niunaijun.blackboxa.view.main.MainActivity
 import top.niunaijun.blackboxa.view.main.ShortcutActivity
 import kotlin.math.abs
 
 /**
  * Overlay bubble service allowing 1-tap switching between cloned apps without returning to home.
+ * Keeps its own persistent layout/grouping/category preferences independent of MainActivity.
  */
 class FloatingBubbleService : Service() {
 
@@ -58,7 +67,14 @@ class FloatingBubbleService : Service() {
     private var bubbleView: View? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panelView: View? = null
-    private var panelAdapter: QuickSwitchAdapter? = null
+    private var panelAdapter: CloneDisplayAdapter? = null
+    private var panelRv: RecyclerView? = null
+    private var panelTvEmpty: TextView? = null
+    private var panelChipGroup: ChipGroup? = null
+    private var panelBtnGroup: ImageButton? = null
+    private var panelBtnLayout: ImageButton? = null
+    private var panelClones: List<AppInfo> = emptyList()
+    private var panelRecent: List<Pair<Int, String>> = emptyList()
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val idleHandler = Handler(Looper.getMainLooper())
@@ -66,9 +82,12 @@ class FloatingBubbleService : Service() {
         bubbleView?.animate()?.alpha(0.75f)?.setDuration(250)?.start()
     }
 
-    // A Service has no theme of its own; layouts that use theme attrs fail to inflate without this.
+    private val themedContext: Context by lazy {
+        ContextThemeWrapper(this, R.style.Theme_BlackBox)
+    }
+
     private val themedInflater: LayoutInflater by lazy {
-        LayoutInflater.from(ContextThemeWrapper(this, R.style.Theme_BlackBox))
+        LayoutInflater.from(themedContext)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -76,7 +95,6 @@ class FloatingBubbleService : Service() {
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        // Start foreground immediately so Android 8-15 never kills or throws ForegroundServiceDidNotStartInTimeException.
         ensureForeground()
         if (!canDrawOverlays(this)) {
             stopSelf()
@@ -252,7 +270,9 @@ class FloatingBubbleService : Service() {
     private fun failAndStop(step: String, error: Throwable) {
         Log.e(TAG, "Floating bubble failed to $step", error)
         Toast.makeText(applicationContext, R.string.floating_bubble_failed, Toast.LENGTH_LONG).show()
-        AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(false)
+        if (!canDrawOverlays(this)) {
+            AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(false)
+        }
         stopSelf()
     }
 
@@ -302,13 +322,54 @@ class FloatingBubbleService : Service() {
 
         val rvClones = view.findViewById<RecyclerView>(R.id.rvFloatingClones)
         val tvEmpty = view.findViewById<TextView>(R.id.tvFloatingEmpty)
-        val adapter = QuickSwitchAdapter { app ->
-            removePanelOverlay()
-            launchClone(app)
+        val chipGroup = view.findViewById<ChipGroup>(R.id.floatingCategoryChips)
+        val btnGroup = view.findViewById<ImageButton>(R.id.btnFloatingToggleGroup)
+        val btnLayout = view.findViewById<ImageButton>(R.id.btnFloatingCycleLayout)
+
+        val adapter = CloneDisplayAdapter(
+            inflaterProvider = { themedInflater },
+            compactMode = true,
+            onOpenClick = { app ->
+                removePanelOverlay()
+                launchClone(app)
+            }
+        ).apply {
+            showSpaceAlways = true
         }
+
         panelAdapter = adapter
-        rvClones.layoutManager = LinearLayoutManager(this)
+        panelRv = rvClones
+        panelTvEmpty = tvEmpty
+        panelChipGroup = chipGroup
+        panelBtnGroup = btnGroup
+        panelBtnLayout = btnLayout
+
         rvClones.adapter = adapter
+        syncFloatingButtons()
+
+        btnGroup.setOnClickListener {
+            val next = !UiPreferencesStore.isFloatingGroupSameApp(this)
+            UiPreferencesStore.setFloatingGroupSameApp(this, next)
+            syncFloatingButtons()
+            renderPanelList()
+            Toast.makeText(
+                applicationContext,
+                if (next) R.string.group_same_app_on else R.string.group_same_app_off,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        btnLayout.setOnClickListener {
+            val nextMode = UiPreferencesStore.getFloatingLayoutMode(this).next()
+            UiPreferencesStore.setFloatingLayoutMode(this, nextMode)
+            syncFloatingButtons()
+            renderPanelList()
+            Toast.makeText(
+                applicationContext,
+                getString(R.string.layout_changed_msg, getString(nextMode.labelRes)),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
 
         view.isFocusable = true
         view.isFocusableInTouchMode = true
@@ -345,15 +406,124 @@ class FloatingBubbleService : Service() {
         }
 
         serviceScope.launch {
-            val (sorted, activeKey) = withContext(Dispatchers.IO) { loadAllClones() }
-            if (sorted.isEmpty()) {
-                tvEmpty.visibility = View.VISIBLE
-                rvClones.visibility = View.GONE
-            } else {
-                tvEmpty.visibility = View.GONE
-                rvClones.visibility = View.VISIBLE
-                adapter.submit(sorted, activeKey)
+            val (clones, recent) = withContext(Dispatchers.IO) { loadAllClones() }
+            if (panelView == null) return@launch
+            panelClones = clones
+            panelRecent = recent
+            rebuildFloatingCategoryChips()
+            renderPanelList()
+        }
+    }
+
+    private fun syncFloatingButtons() {
+        val groupBtn = panelBtnGroup ?: return
+        val layoutBtn = panelBtnLayout ?: return
+        val grouped = UiPreferencesStore.isFloatingGroupSameApp(this)
+        val layoutMode = UiPreferencesStore.getFloatingLayoutMode(this)
+
+        val groupTint = ContextCompat.getColor(
+            themedContext,
+            if (grouped) R.color.mc_primary else R.color.mc_text_secondary
+        )
+        ImageViewCompat.setImageTintList(groupBtn, ColorStateList.valueOf(groupTint))
+
+        val icon = if (layoutMode == CloneLayoutMode.LIST) {
+            R.drawable.ic_view_grid
+        } else {
+            R.drawable.ic_view_list
+        }
+        layoutBtn.setImageResource(icon)
+        val layoutTint = ContextCompat.getColor(
+            themedContext,
+            if (layoutMode != CloneLayoutMode.LIST) R.color.mc_primary else R.color.mc_text_secondary
+        )
+        ImageViewCompat.setImageTintList(layoutBtn, ColorStateList.valueOf(layoutTint))
+    }
+
+    private fun rebuildFloatingCategoryChips() {
+        val chipGroup = panelChipGroup ?: return
+        chipGroup.removeAllViews()
+        if (panelClones.isEmpty()) {
+            chipGroup.visibility = View.GONE
+            return
+        }
+        chipGroup.visibility = View.VISIBLE
+
+        val presentIds = panelClones.mapTo(mutableSetOf()) { it.categoryId }
+        val savedCat = UiPreferencesStore.getFloatingCategory(this)
+        val effectiveCat = if (savedCat != AppCategoryDetector.AppCategory.ALL.id && savedCat !in presentIds) {
+            AppCategoryDetector.AppCategory.ALL.id
+        } else {
+            savedCat
+        }
+
+        val visibleCategories = buildList {
+            add(AppCategoryDetector.AppCategory.ALL)
+            AppCategoryDetector.selectableCategories().forEach { cat ->
+                if (cat.id in presentIds) add(cat)
             }
+        }
+
+        for (category in visibleCategories) {
+            val chip = Chip(themedContext, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId()
+                text = themedContext.getString(category.labelRes)
+                isCheckable = true
+                isChecked = (category.id == effectiveCat)
+                chipBackgroundColor = ContextCompat.getColorStateList(themedContext, R.color.bg_space_chip_selector)
+                chipStrokeColor = ContextCompat.getColorStateList(themedContext, R.color.stroke_space_chip_selector)
+                chipStrokeWidth = resources.displayMetrics.density
+                setTextColor(ContextCompat.getColorStateList(themedContext, R.color.text_space_chip_selector))
+                isCheckedIconVisible = false
+                setEnsureMinTouchTargetSize(false)
+                chipMinHeight = 32f * resources.displayMetrics.density
+                chipCornerRadius = 8f * resources.displayMetrics.density
+                textSize = 12f
+                setOnClickListener {
+                    UiPreferencesStore.setFloatingCategory(this@FloatingBubbleService, category.id)
+                    rebuildFloatingCategoryChips()
+                    renderPanelList()
+                }
+            }
+            chipGroup.addView(chip)
+        }
+    }
+
+    private fun renderPanelList() {
+        val adapter = panelAdapter ?: return
+        val rvClones = panelRv ?: return
+        val tvEmpty = panelTvEmpty ?: return
+
+        val layoutMode = UiPreferencesStore.getFloatingLayoutMode(this)
+        val groupSameApp = UiPreferencesStore.isFloatingGroupSameApp(this)
+        val savedCat = UiPreferencesStore.getFloatingCategory(this)
+        val presentIds = panelClones.mapTo(mutableSetOf()) { it.categoryId }
+        val activeCat = if (savedCat != AppCategoryDetector.AppCategory.ALL.id && savedCat !in presentIds) {
+            AppCategoryDetector.AppCategory.ALL.id
+        } else {
+            savedCat
+        }
+
+        val rows = CloneDisplayHelper.buildDisplayRows(
+            clones = panelClones,
+            searchQuery = "",
+            categoryId = activeCat,
+            groupSameApp = groupSameApp,
+            activeKey = panelRecent.firstOrNull(),
+            prioritizeRecent = panelRecent,
+            singletonsHeaderTitle = getString(R.string.group_single_apps),
+            spaceNameResolver = { uid -> AppManager.getSpaceDisplayName(uid) }
+        )
+
+        rvClones.layoutManager = CloneDisplayAdapter.createLayoutManager(themedContext, layoutMode, adapter)
+        adapter.submitRows(rows, layoutMode)
+
+        if (rows.isEmpty()) {
+            tvEmpty.visibility = View.VISIBLE
+            rvClones.visibility = View.GONE
+        } else {
+            tvEmpty.visibility = View.GONE
+            rvClones.visibility = View.VISIBLE
         }
     }
 
@@ -361,12 +531,17 @@ class FloatingBubbleService : Service() {
         panelView?.let { runCatching { windowManager.removeViewImmediate(it) } }
         panelView = null
         panelAdapter = null
+        panelRv = null
+        panelTvEmpty = null
+        panelChipGroup = null
+        panelBtnGroup = null
+        panelBtnLayout = null
     }
 
-    private fun loadAllClones(): Pair<List<AppInfo>, Pair<Int, String>?> {
+    private fun loadAllClones(): Pair<List<AppInfo>, List<Pair<Int, String>>> {
         val core = BlackBoxCore.get()
         if (!core.waitForServicesAvailable(2500L)) {
-            return emptyList<AppInfo>() to null
+            return emptyList<AppInfo>() to emptyList()
         }
         val pm = packageManager
         val users = runCatching { core.users.sortedBy { it.id } }.getOrDefault(emptyList())
@@ -387,28 +562,35 @@ class FloatingBubbleService : Service() {
             val userIds = pkgUsers[pkg].orEmpty()
             val totalClones = userIds.size.coerceAtLeast(1)
             val cloneIndex = (userIds.indexOf(uid).takeIf { it >= 0 } ?: 0) + 1
-            val label = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault(pkg)
+            val originalLabel = runCatching { pm.getApplicationLabel(app).toString() }.getOrDefault(pkg)
+            val displayName = CloneMetadataStore.resolveDisplayName(this, uid, pkg, originalLabel)
             val icon = runCatching { pm.getApplicationIcon(app) }.getOrNull()
+            val cat = AppCategoryDetector.detect(
+                app,
+                pkg,
+                CloneMetadataStore.getCategoryOverride(this, uid, pkg)
+            )
             AppInfo(
-                name = label,
+                name = displayName,
                 icon = icon,
                 packageName = pkg,
                 sourceDir = app.sourceDir ?: "",
                 isXpModule = false,
                 userId = uid,
                 cloneIndex = cloneIndex,
-                totalClones = totalClones
+                totalClones = totalClones,
+                originalName = originalLabel,
+                categoryId = cat.id,
+                isFavorite = CloneMetadataStore.isPinnedFavorite(this, uid, pkg),
+                notificationsEnabled = CloneMetadataStore.isNotificationEnabled(this, uid, pkg)
             )
         }
 
         val recent = RecentClonesStore.getRecentEntries(this)
-        val sorted = FloatingBubbleHelper.sortClonesForQuickSwitch(clones, recent)
-        return sorted to recent.firstOrNull()
+        return clones to recent
     }
 
     private fun launchClone(app: AppInfo) {
-        // Launch via ShortcutActivity so Android 10-15 / HyperOS allows bringing the target task forward
-        // using the service's SYSTEM_ALERT_WINDOW BAL exemption rather than background moveTaskToFront.
         val launchIntent = Intent(this, ShortcutActivity::class.java).apply {
             action = ShortcutActivity.ACTION_LAUNCH_CLONE
             putExtra(ShortcutActivity.EXTRA_PKG, app.packageName)
@@ -421,54 +603,6 @@ class FloatingBubbleService : Service() {
         }
         runCatching { startActivity(launchIntent) }
             .onFailure { Log.e(TAG, "Failed launching clone from bubble: ${it.message}") }
-    }
-
-    private inner class QuickSwitchAdapter(
-        private val onClick: (AppInfo) -> Unit
-    ) : RecyclerView.Adapter<QuickSwitchAdapter.VH>() {
-
-        private var items: List<AppInfo> = emptyList()
-        private var activeKey: Pair<Int, String>? = null
-
-        fun submit(list: List<AppInfo>, active: Pair<Int, String>?) {
-            items = list
-            activeKey = active
-            notifyDataSetChanged()
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = themedInflater.inflate(R.layout.item_floating_clone, parent, false)
-            return VH(v)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val item = items[position]
-            holder.ivIcon.setImageDrawable(
-                item.icon ?: ContextCompat.getDrawable(holder.itemView.context, R.drawable.ic_brand_logo)
-            )
-            holder.tvName.text = item.name
-            val spaceLabel = AppManager.getSpaceDisplayName(item.userId)
-            holder.tvMeta.text = holder.itemView.context.getString(
-                R.string.recent_clone_subtitle,
-                item.cloneIndex,
-                spaceLabel
-            )
-            holder.tvActive.visibility = if (activeKey == (item.userId to item.packageName)) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
-            holder.itemView.setOnClickListener { onClick(item) }
-        }
-
-        override fun getItemCount(): Int = items.size
-
-        inner class VH(view: View) : RecyclerView.ViewHolder(view) {
-            val ivIcon: ImageView = view.findViewById(R.id.ivFloatingAppIcon)
-            val tvName: TextView = view.findViewById(R.id.tvFloatingAppName)
-            val tvMeta: TextView = view.findViewById(R.id.tvFloatingSpaceMeta)
-            val tvActive: TextView = view.findViewById(R.id.tvFloatingActiveBadge)
-        }
     }
 
     companion object {

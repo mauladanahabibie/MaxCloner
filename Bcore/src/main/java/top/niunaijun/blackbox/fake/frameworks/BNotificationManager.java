@@ -99,4 +99,21 @@ public class BNotificationManager extends BlackManager<IBNotificationManagerServ
         }
         return new ArrayList<>();
     }
+
+    public void cancelAllNotifications(String packageName, int userId) {
+        try {
+            getService().cancelAllNotifications(packageName, userId);
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public boolean isPackageNotificationEnabled(String packageName, int userId) {
+        try {
+            return getService().isPackageNotificationEnabled(packageName, userId);
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+        return true;
+    }
 }

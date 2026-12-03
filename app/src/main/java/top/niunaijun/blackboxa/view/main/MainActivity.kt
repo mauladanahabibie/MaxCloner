@@ -37,6 +37,7 @@ import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogRenameSpaceBinding
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
+import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
 import top.niunaijun.blackboxa.view.base.LoadingActivity
@@ -90,6 +91,7 @@ class MainActivity : LoadingActivity() {
             setupBackHandler()
 
             checkStoragePermission()
+            checkNotificationPermissionOnce()
             if (AppManager.mBlackBoxLoader.useVpnNetwork()) {
                 checkVpnPermission()
             }
@@ -353,17 +355,21 @@ class MainActivity : LoadingActivity() {
             fragmentList.add(AppsFragment.newInstance(it.id))
         }
 
-        currentUser = AppsFragment.ALL_USERS_ID
+        val savedSpaceId = UiPreferencesStore.getLastSpaceUserId(this)
+        val initialPos = fragmentList.indexOfFirst { it.userID == savedSpaceId }.coerceAtLeast(0)
+        currentUser = fragmentList[initialPos].userID
 
         mViewPagerAdapter = ViewPagerAdapter(this)
         mViewPagerAdapter.replaceData(fragmentList)
         viewBinding.viewPager.adapter = mViewPagerAdapter
+        viewBinding.viewPager.setCurrentItem(initialPos, false)
         viewBinding.viewPager.registerOnPageChangeCallback(
             object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     super.onPageSelected(position)
                     if (position in fragmentList.indices) {
                         currentUser = fragmentList[position].userID
+                        UiPreferencesStore.setLastSpaceUserId(this@MainActivity, currentUser)
                         updateSpaceHeaderState()
                         rebuildSpaceChips()
                         invalidateOptionsMenu()
@@ -409,9 +415,9 @@ class MainActivity : LoadingActivity() {
         )
     }
 
-    fun clonePackageToNextSpace(packageName: String) {
+    fun clonePackageToNextSpace(packageName: String, customLabel: String? = null) {
         val pos = viewBinding.viewPager.currentItem.coerceIn(0, fragmentList.lastIndex)
-        fragmentList.getOrNull(pos)?.installApk(packageName)
+        fragmentList.getOrNull(pos)?.installApk(packageName, customLabel)
     }
 
     fun showFloatButton(show: Boolean) {
@@ -467,10 +473,11 @@ class MainActivity : LoadingActivity() {
                     result.data?.let { data ->
                         val userId = data.getIntExtra("userID", currentUser)
                         val source = data.getStringExtra("source")
+                        val customLabel = data.getStringExtra("customLabel")
                         if (!source.isNullOrBlank()) {
                             val targetFragment = fragmentList.firstOrNull { it.userID == userId }
                                 ?: fragmentList.firstOrNull()
-                            targetFragment?.installApk(source)
+                            targetFragment?.installApk(source, customLabel)
                         }
                     }
                 }
@@ -478,6 +485,26 @@ class MainActivity : LoadingActivity() {
                 Log.e(TAG, "Error handling APK path result: ${e.message}")
             }
         }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun checkNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        if (!UiPreferencesStore.hasPromptedNotificationPermission(this)) {
+            UiPreferencesStore.markNotificationPermissionPrompted(this)
+            runCatching {
+                notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     private fun checkStoragePermission() {
         try {

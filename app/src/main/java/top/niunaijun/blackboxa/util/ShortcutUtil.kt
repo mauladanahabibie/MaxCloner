@@ -139,7 +139,7 @@ object ShortcutUtil {
             val cy = ICON_SIZE_PX - badgeRadius - 6f
 
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#0F172A")
+                color = Color.parseColor("#181B20")
                 style = Paint.Style.FILL
             }
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -276,6 +276,9 @@ object ShortcutUtil {
             .setPositiveButton(R.string.add_to_home_screen) { _, _ ->
                 val chosenLabel = binding.etShortcutLabel.text?.toString()?.trim()
                 val showBadge = binding.switchShowBadge.isChecked
+                if (!chosenLabel.isNullOrEmpty()) {
+                    CloneMetadataStore.setCustomLabel(context, userId, info.packageName, chosenLabel)
+                }
                 val result = requestAutoPinShortcut(
                     context = context,
                     userId = userId,
@@ -365,21 +368,78 @@ object ShortcutUtil {
         invalidatePinnedIdsSnapshot()
     }
 
+    fun updatePinnedShortcutLabelIfPresent(context: Context, userId: Int, info: AppInfo, newLabel: String) {
+        if (!isShortcutPinned(context, userId, info.packageName)) return
+        val clean = newLabel.trim().takeIf { it.isNotEmpty() } ?: info.originalName
+        val iconCompat = buildShortcutIcon(context, info.icon, userId, showBadge = true)
+        val targets = mutableListOf(
+            buildShortcutInfoCompat(
+                context = context,
+                shortcutId = buildShortcutId(userId, info.packageName),
+                userId = userId,
+                packageName = info.packageName,
+                label = clean,
+                iconCompat = iconCompat
+            ),
+            buildShortcutInfoCompat(
+                context = context,
+                shortcutId = buildDynamicShortcutId(userId, info.packageName),
+                userId = userId,
+                packageName = info.packageName,
+                label = clean,
+                iconCompat = iconCompat
+            )
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val prefix = "${buildShortcutId(userId, info.packageName)}_"
+            runCatching {
+                val manager = context.getSystemService(ShortcutManager::class.java)
+                manager?.pinnedShortcuts?.forEach { sc ->
+                    if (sc.id.startsWith(prefix)) {
+                        targets.add(
+                            buildShortcutInfoCompat(
+                                context = context,
+                                shortcutId = sc.id,
+                                userId = userId,
+                                packageName = info.packageName,
+                                label = clean,
+                                iconCompat = iconCompat
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        runCatching { ShortcutManagerCompat.updateShortcuts(context, targets) }
+        CloneMetadataStore.invalidateShortcutLabelCache()
+    }
+
     fun loadClonedAppInfo(context: Context, packageName: String, userId: Int): AppInfo? {
         return try {
             val bAppInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, 0, userId)
             val pm = context.packageManager
-            if (bAppInfo != null) {
-                val label = runCatching { pm.getApplicationLabel(bAppInfo).toString() }
-                    .getOrDefault(packageName)
-                val icon = runCatching { pm.getApplicationIcon(bAppInfo) }.getOrNull()
-                AppInfo(label, icon, packageName, bAppInfo.sourceDir ?: "", false)
-            } else {
-                val hostInfo = pm.getApplicationInfo(packageName, 0)
-                val label = pm.getApplicationLabel(hostInfo).toString()
-                val icon = pm.getApplicationIcon(hostInfo)
-                AppInfo(label, icon, packageName, hostInfo.sourceDir ?: "", false)
-            }
+            val appInfo = bAppInfo ?: pm.getApplicationInfo(packageName, 0)
+            val originalLabel = runCatching { pm.getApplicationLabel(appInfo).toString() }
+                .getOrDefault(packageName)
+            val displayLabel = CloneMetadataStore.resolveDisplayName(context, userId, packageName, originalLabel)
+            val icon = runCatching { pm.getApplicationIcon(appInfo) }.getOrNull()
+            val cat = AppCategoryDetector.detect(
+                appInfo,
+                packageName,
+                CloneMetadataStore.getCategoryOverride(context, userId, packageName)
+            )
+            AppInfo(
+                name = displayLabel,
+                icon = icon,
+                packageName = packageName,
+                sourceDir = appInfo.sourceDir ?: "",
+                isXpModule = false,
+                userId = userId,
+                originalName = originalLabel,
+                categoryId = cat.id,
+                isFavorite = CloneMetadataStore.isPinnedFavorite(context, userId, packageName),
+                notificationsEnabled = CloneMetadataStore.isNotificationEnabled(context, userId, packageName)
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Could not load cloned AppInfo for $packageName: ${e.message}")
             null

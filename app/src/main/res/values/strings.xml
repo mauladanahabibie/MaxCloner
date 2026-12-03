@@ -160,6 +160,42 @@
     <string name="theme_system">System default</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+
+    <!-- Categories, Layout Modes, Per-Clone Naming & Notification Controls -->
+    <string name="cat_all">All</string>
+    <string name="cat_social">Social &amp; Chat</string>
+    <string name="cat_games">Games</string>
+    <string name="cat_media">Media &amp; Video</string>
+    <string name="cat_finance">Finance &amp; Shop</string>
+    <string name="cat_productivity">Work &amp; Tools</string>
+    <string name="cat_other">Other</string>
+
+    <string name="layout_mode_list">List view</string>
+    <string name="layout_mode_grid2">2-column grid</string>
+    <string name="layout_mode_grid3">3-column grid</string>
+    <string name="layout_mode_grid4">4-column grid</string>
+    <string name="layout_changed_msg">Layout: %s</string>
+    <string name="group_same_app_on">Grouped by same app</string>
+    <string name="group_same_app_off">Flat list order</string>
+    <string name="group_header_count">%d clones</string>
+    <string name="group_single_apps">Single clones</string>
+    <string name="toggle_group_desc">Group same app clones</string>
+    <string name="toggle_layout_desc">Switch grid or list layout</string>
+
+    <string name="clone_setup_title">New Clone in %s</string>
+    <string name="clone_name_hint">Clone name (optional)</string>
+    <string name="clone_now">Clone Now</string>
+    <string name="rename_clone">Rename Clone</string>
+    <string name="reset_original_name">Reset to Original</string>
+    <string name="rename_clone_saved">Renamed to %s</string>
+    <string name="pin_to_top">Pin to Top</string>
+    <string name="unpin_from_top">Unpin from Top</string>
+    <string name="pinned_badge">Pinned</string>
+    <string name="change_category">App Category</string>
+    <string name="category_current_value">%s</string>
+    <string name="clone_notifications_title">Clone Notifications</string>
+    <string name="clone_notifications_subtitle">Show alerts and badges from this clone</string>
+    <string name="clone_notifications_muted">Muted</string>
     <string name="floating_quick_switch_title">Quick Switch Clone</string>
     <string name="floating_go_home">MaxCloner Home</string>
     <string name="floating_turn_off">Turn Off</string>
