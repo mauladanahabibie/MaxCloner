@@ -71,6 +71,26 @@ class WebCloneStoreTest {
     }
 
     @Test
+    fun rewriteUrlForDesktopMode_upgradesMobileSubdomains() {
+        assertEquals(
+            "https://www.facebook.com/home.php",
+            WebCloneStore.rewriteUrlForDesktopMode("https://m.facebook.com/home.php")
+        )
+        assertEquals(
+            "https://www.youtube.com/watch?v=123",
+            WebCloneStore.rewriteUrlForDesktopMode("https://m.youtube.com/watch?v=123")
+        )
+        assertEquals(
+            "https://x.com/explore",
+            WebCloneStore.rewriteUrlForDesktopMode("https://mobile.twitter.com/explore")
+        )
+        assertEquals(
+            "https://www.instagram.com/",
+            WebCloneStore.rewriteUrlForDesktopMode("https://www.instagram.com/")
+        )
+    }
+
+    @Test
     fun buildDisplayRows_groupsMultipleWebClonesBySameDomain() {
         val ig1 = AppInfo(
             name = "IG Toko A",

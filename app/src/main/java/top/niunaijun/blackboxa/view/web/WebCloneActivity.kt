@@ -7,6 +7,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -118,7 +119,7 @@ open class WebCloneActivity : BaseActivity() {
 
         if (!VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)) {
             if (savedInstanceState == null) {
-                binding.webView.loadUrl(loaded.url)
+                loadUrlWithMode(loaded.url)
             } else {
                 binding.webView.restoreState(savedInstanceState)
             }
@@ -214,7 +215,7 @@ open class WebCloneActivity : BaseActivity() {
                 val targetUrl = binding.webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
                     ?: profile?.url
                 if (!targetUrl.isNullOrBlank()) {
-                    binding.webView.loadUrl(targetUrl)
+                    loadUrlWithMode(targetUrl)
                 }
             }
         }
@@ -290,7 +291,13 @@ open class WebCloneActivity : BaseActivity() {
             finish()
         }
         binding.btnWebReload.setOnClickListener {
-            binding.webView.reload()
+            val currentUrl = binding.webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                ?: profile?.url
+            if (!currentUrl.isNullOrBlank()) {
+                loadUrlWithMode(currentUrl)
+            } else {
+                binding.webView.reload()
+            }
         }
         binding.btnWebDesktop.setOnClickListener {
             desktopMode = !desktopMode
@@ -301,7 +308,13 @@ open class WebCloneActivity : BaseActivity() {
             }
             updateDesktopTint()
             applyUserAgent(binding.webView, desktopMode)
-            binding.webView.reload()
+            val currentUrl = binding.webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                ?: profile?.url
+            if (!currentUrl.isNullOrBlank()) {
+                loadUrlWithMode(currentUrl)
+            } else {
+                binding.webView.reload()
+            }
             Toast.makeText(
                 this,
                 if (desktopMode) R.string.web_desktop_mode_on else R.string.web_desktop_mode_off,
@@ -367,10 +380,27 @@ open class WebCloneActivity : BaseActivity() {
                 return true
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (desktopMode && view != null) {
+                    injectDesktopViewport(view)
+                }
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                if (desktopMode && view != null) {
+                    injectDesktopViewport(view)
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (!url.isNullOrBlank()) {
                     binding.tvWebUrl.text = WebCloneStore.extractDomain(url)
+                }
+                if (desktopMode && view != null) {
+                    injectDesktopViewport(view)
                 }
                 // Commit login cookies to disk immediately so sessions never auto-logout.
                 flushCookiesSafely()
@@ -479,6 +509,7 @@ open class WebCloneActivity : BaseActivity() {
             allowContentAccess = true
             loadWithOverviewMode = true
             useWideViewPort = true
+            setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
@@ -487,6 +518,15 @@ open class WebCloneActivity : BaseActivity() {
             }
         }
         applyUserAgent(webView, desktop)
+    }
+
+    private fun loadUrlWithMode(rawUrl: String) {
+        if (desktopMode) {
+            val targetUrl = WebCloneStore.rewriteUrlForDesktopMode(rawUrl)
+            binding.webView.loadUrl(targetUrl, DESKTOP_EXTRA_HEADERS)
+        } else {
+            binding.webView.loadUrl(rawUrl)
+        }
     }
 
     private fun applyUserAgent(webView: WebView, desktop: Boolean) {
@@ -499,6 +539,13 @@ open class WebCloneActivity : BaseActivity() {
         }
         webView.settings.useWideViewPort = true
         webView.settings.loadWithOverviewMode = true
+        webView.settings.setSupportZoom(true)
+        // Zoom out to fit full 1280px desktop layout on phone screen; reset to natural scale in mobile mode.
+        webView.setInitialScale(if (desktop) 1 else 0)
+    }
+
+    private fun injectDesktopViewport(webView: WebView) {
+        webView.evaluateJavascript(DESKTOP_VIEWPORT_JS, null)
     }
 
     private fun setupBackNavigation() {
@@ -539,7 +586,43 @@ open class WebCloneActivity : BaseActivity() {
         private const val TAG = "WebCloneActivity"
         const val EXTRA_PROFILE_ID = "web_profile_id"
         private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        private val DESKTOP_EXTRA_HEADERS = mapOf(
+            "Sec-CH-UA-Mobile" to "?0",
+            "Sec-CH-UA-Platform" to "\"Windows\""
+        )
+
+        private const val DESKTOP_VIEWPORT_JS = """
+            (function() {
+                try {
+                    var content = 'width=1280, initial-scale=0.35, minimum-scale=0.2, maximum-scale=5.0, user-scalable=yes';
+                    function enforce() {
+                        var head = document.head || document.getElementsByTagName('head')[0];
+                        if (!head) return;
+                        var metas = head.querySelectorAll('meta[name="viewport"]');
+                        if (metas.length === 0) {
+                            var m = document.createElement('meta');
+                            m.name = 'viewport';
+                            m.content = content;
+                            head.appendChild(m);
+                        } else {
+                            for (var i = 0; i < metas.length; i++) {
+                                if (metas[i].getAttribute('content') !== content) {
+                                    metas[i].setAttribute('content', content);
+                                }
+                            }
+                        }
+                    }
+                    enforce();
+                    if (!window.__mcDesktopObserver && document.head) {
+                        window.__mcDesktopObserver = new MutationObserver(enforce);
+                        window.__mcDesktopObserver.observe(document.head, { childList: true, subtree: true, attributes: true });
+                    }
+                    window.dispatchEvent(new Event('resize'));
+                } catch (e) {}
+            })();
+        """
 
         private val SLOT_CLASSES: Array<Class<out WebCloneActivity>> = arrayOf(
             W0::class.java, W1::class.java, W2::class.java, W3::class.java, W4::class.java,

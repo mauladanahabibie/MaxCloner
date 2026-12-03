@@ -92,6 +92,26 @@ object WebCloneStore {
         }
     }
 
+    fun rewriteUrlForDesktopMode(rawUrl: String): String {
+        val url = rawUrl.trim()
+        if (url.isEmpty()) return url
+        val schemeEnd = url.indexOf("://")
+        if (schemeEnd < 0) return url
+        val scheme = url.substring(0, schemeEnd + 3)
+        val rest = url.substring(schemeEnd + 3)
+        val slashIdx = rest.indexOf('/')
+        val host = if (slashIdx >= 0) rest.substring(0, slashIdx) else rest
+        val path = if (slashIdx >= 0) rest.substring(slashIdx) else ""
+        val lowerHost = host.lowercase(Locale.ROOT)
+        val rewrittenHost = when {
+            lowerHost == "mobile.twitter.com" || lowerHost == "m.twitter.com" -> "x.com"
+            lowerHost.startsWith("mobile.") -> "www." + host.substring("mobile.".length)
+            lowerHost.startsWith("m.") -> "www." + host.substring("m.".length)
+            else -> host
+        }
+        return "$scheme$rewrittenHost$path"
+    }
+
     fun extractDomain(rawUrl: String): String {
         val normalized = normalizeUrl(rawUrl)
         val parsed = runCatching { Uri.parse(normalized).host }.getOrNull()
