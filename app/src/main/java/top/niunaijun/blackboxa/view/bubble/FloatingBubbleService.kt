@@ -53,6 +53,7 @@ import top.niunaijun.blackboxa.util.NetworkIpChecker
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.VpnAppIntegration
+import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.view.apps.CloneDisplayAdapter
 import top.niunaijun.blackboxa.view.apps.CloneDisplayHelper
@@ -99,6 +100,7 @@ class FloatingBubbleService : Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         ensureForeground()
+        VpnKillSwitchMonitor.startAppCloneWatcher(applicationContext)
         if (!canDrawOverlays(this)) {
             stopSelf()
             return
@@ -146,6 +148,7 @@ class FloatingBubbleService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForeground()
+        VpnKillSwitchMonitor.startAppCloneWatcher(applicationContext)
         if (!AppManager.mBlackBoxLoader.floatingBubbleEnable() || !canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY

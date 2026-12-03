@@ -126,7 +126,25 @@ object CloneMetadataStore {
         val editor = prefs(context).edit()
         if (required) editor.putBoolean(k, true) else editor.remove(k)
         editor.commit()
+        updateMirrorProperty(
+            context,
+            mirrorReqVpnKey(userId, packageName),
+            if (required) "true" else null
+        )
     }
+
+    fun readMirrorRequireVpn(filesDir: File, userId: Int, packageName: String): Boolean {
+        val file = File(filesDir, MIRROR_FILE_NAME)
+        if (!file.isFile) return false
+        return runCatching {
+            val props = Properties()
+            FileInputStream(file).use { props.load(it) }
+            props.getProperty(mirrorReqVpnKey(userId, packageName)) == "true"
+        }.getOrDefault(false)
+    }
+
+    private fun mirrorReqVpnKey(userId: Int, packageName: String): String =
+        "req_vpn.$userId.$packageName"
 
     fun getLinkedVpnPackage(context: Context, userId: Int, packageName: String): String? =
         prefs(context).getString(key(PREFIX_VPN_PKG, userId, packageName), null)

@@ -41,6 +41,7 @@ import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
@@ -94,6 +95,7 @@ class MainActivity : LoadingActivity() {
             initSpaceControls()
             initFloatingSwitcherBar()
             setupBackHandler()
+            VpnKillSwitchMonitor.startAppCloneWatcher(applicationContext)
 
             checkStoragePermission()
             checkNotificationPermissionOnce()

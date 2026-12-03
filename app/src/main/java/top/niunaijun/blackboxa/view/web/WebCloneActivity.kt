@@ -20,6 +20,7 @@ import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -28,6 +29,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.Authenticator
 import java.net.PasswordAuthentication
@@ -41,7 +43,11 @@ import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.ActivityWebCloneBinding
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.CloneProxyConfig
+import top.niunaijun.blackboxa.util.NetworkIpChecker
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.VpnAppIntegration
+import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
 import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.view.base.BaseActivity
@@ -58,6 +64,12 @@ open class WebCloneActivity : BaseActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var desktopMode: Boolean = false
     private var popupDialog: Dialog? = null
+    @Volatile
+    private var requireVpnGuard: Boolean = false
+    @Volatile
+    private var vpnCurrentlyActive: Boolean = false
+    private var wasBlockedByKillSwitch: Boolean = false
+    private var unregisterVpnListener: (() -> Unit)? = null
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -93,15 +105,32 @@ open class WebCloneActivity : BaseActivity() {
 
         applyTaskLabel(loaded.name)
         applyPerCloneProxyIfConfigured(loaded)
+        refreshVpnKillSwitchState(loaded)
         initTopBar(loaded)
+        initKillSwitchOverlay()
         initWebView(loaded)
         setupBackNavigation()
 
-        if (savedInstanceState == null) {
-            binding.webView.loadUrl(loaded.url)
-        } else {
-            binding.webView.restoreState(savedInstanceState)
+        unregisterVpnListener = VpnKillSwitchMonitor.registerLiveListener(this) { isActive ->
+            vpnCurrentlyActive = isActive
+            updateKillSwitchOverlay(autoReloadOnRecover = true)
         }
+
+        if (!VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)) {
+            if (savedInstanceState == null) {
+                binding.webView.loadUrl(loaded.url)
+            } else {
+                binding.webView.restoreState(savedInstanceState)
+            }
+        } else {
+            updateKillSwitchOverlay(autoReloadOnRecover = false)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        profile?.let { refreshVpnKillSwitchState(it) }
+        updateKillSwitchOverlay(autoReloadOnRecover = true)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -134,11 +163,61 @@ open class WebCloneActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        unregisterVpnListener?.invoke()
+        unregisterVpnListener = null
         flushCookiesSafely()
         popupDialog?.dismiss()
         popupDialog = null
         runCatching { binding.webView.destroy() }
         super.onDestroy()
+    }
+
+    private fun refreshVpnKillSwitchState(prof: WebCloneProfile) {
+        val pkg = prof.syntheticPackageName()
+        requireVpnGuard = CloneMetadataStore.readMirrorRequireVpn(filesDir, prof.userId, pkg) ||
+            CloneMetadataStore.isRequireVpn(this, prof.userId, pkg)
+        vpnCurrentlyActive = NetworkIpChecker.isVpnActive(this)
+    }
+
+    private fun initKillSwitchOverlay() {
+        binding.btnKillSwitchOpenVpn.setOnClickListener {
+            val current = profile
+            val preferred = current?.let {
+                CloneMetadataStore.getLinkedVpnPackage(this, it.userId, it.syntheticPackageName())
+            } ?: UiPreferencesStore.getDefaultVpnPackage(this)
+                ?: VpnAppIntegration.discoverInstalledVpnApps(this).firstOrNull()?.packageName
+            if (preferred == null || !VpnAppIntegration.launchVpnApp(this, preferred)) {
+                VpnAppIntegration.openSystemVpnSettings(this)
+            }
+        }
+        binding.btnKillSwitchRetry.setOnClickListener {
+            profile?.let { refreshVpnKillSwitchState(it) }
+            if (VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)) {
+                Toast.makeText(this, R.string.vpn_killswitch_still_off, Toast.LENGTH_SHORT).show()
+            } else {
+                updateKillSwitchOverlay(autoReloadOnRecover = true)
+            }
+        }
+    }
+
+    private fun updateKillSwitchOverlay(autoReloadOnRecover: Boolean) {
+        val shouldBlock = VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)
+        if (shouldBlock) {
+            wasBlockedByKillSwitch = true
+            runCatching { binding.webView.stopLoading() }
+            binding.vpnKillSwitchOverlay.visibility = View.VISIBLE
+        } else {
+            val recovering = wasBlockedByKillSwitch
+            wasBlockedByKillSwitch = false
+            binding.vpnKillSwitchOverlay.visibility = View.GONE
+            if (recovering && autoReloadOnRecover) {
+                val targetUrl = binding.webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                    ?: profile?.url
+                if (!targetUrl.isNullOrBlank()) {
+                    binding.webView.loadUrl(targetUrl)
+                }
+            }
+        }
     }
 
     private fun flushCookiesSafely() {
@@ -240,7 +319,10 @@ open class WebCloneActivity : BaseActivity() {
                 userId = current.userId,
                 originalName = current.domain
             )
-            NetworkUiHelper.showCloneNetworkDialog(this, info)
+            NetworkUiHelper.showCloneNetworkDialog(this, info) {
+                refreshVpnKillSwitchState(current)
+                updateKillSwitchOverlay(autoReloadOnRecover = true)
+            }
         }
     }
 
@@ -258,7 +340,22 @@ open class WebCloneActivity : BaseActivity() {
         configureWebSettings(webView, desktopMode)
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                if (VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)) {
+                    runOnUiThread { updateKillSwitchOverlay(autoReloadOnRecover = false) }
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                if (VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)) {
+                    updateKillSwitchOverlay(autoReloadOnRecover = false)
+                    return true
+                }
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob") {
