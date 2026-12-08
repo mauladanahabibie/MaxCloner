@@ -15,6 +15,8 @@ import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.ContextUtil.openShortcutPermissionSettings
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.PrivacyLockManager
+import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
@@ -62,6 +64,7 @@ class SettingFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
         initHomeShortcuts()
+        initPrivacyAndSecurity()
         initThemePreference()
         initBackupAndRestore()
         initGms()
@@ -100,6 +103,42 @@ class SettingFragment : PreferenceFragmentCompat() {
                 FloatingBubbleService.canDrawOverlays(requireContext())
     }
 
+    private fun initPrivacyAndSecurity() {
+        val ctx = requireContext()
+        val appLockPref = findPreference<SwitchPreferenceCompat>("privacy_app_lock")
+        appLockPref?.isChecked = PrivacyLockManager.isAppLockEnabled(ctx)
+        appLockPref?.setOnPreferenceChangeListener { _, newValue ->
+            val enable = newValue == true
+            if (enable && !PrivacyLockManager.hasPin(ctx) && !PrivacyLockManager.isDeviceCredentialAvailable(ctx)) {
+                PrivacyLockManager.showSetPinDialog(ctx) {
+                    appLockPref.isChecked = true
+                    toast(R.string.privacy_pin_saved)
+                }
+                false
+            } else {
+                PrivacyLockManager.setAppLockEnabled(ctx, enable)
+                true
+            }
+        }
+
+        findPreference<Preference>("privacy_set_pin")?.setOnPreferenceClickListener {
+            PrivacyLockManager.showSetPinDialog(ctx) {
+                appLockPref?.isChecked = true
+                toast(R.string.privacy_pin_saved)
+            }
+            true
+        }
+
+        findPreference<SwitchPreferenceCompat>("privacy_flag_secure")?.apply {
+            isChecked = PrivacyLockManager.isPrivacyScreenEnabled(ctx)
+            setOnPreferenceChangeListener { _, newValue ->
+                PrivacyLockManager.setPrivacyScreenEnabled(ctx, newValue == true)
+                activity?.let { PrivacyLockManager.applyPrivacyFlag(it) }
+                true
+            }
+        }
+    }
+
     private fun initHomeShortcuts() {
         findPreference<SwitchPreferenceCompat>("auto_pin_shortcut")?.apply {
             isChecked = AppManager.mBlackBoxLoader.autoPinShortcut()
@@ -112,6 +151,14 @@ class SettingFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("shortcut_permission")?.setOnPreferenceClickListener {
             requireContext().openShortcutPermissionSettings()
             true
+        }
+
+        findPreference<SwitchPreferenceCompat>("default_open_in_tab")?.apply {
+            isChecked = UiPreferencesStore.isDefaultOpenInTab(requireContext())
+            setOnPreferenceChangeListener { _, newValue ->
+                UiPreferencesStore.setDefaultOpenInTab(requireContext(), newValue == true)
+                true
+            }
         }
 
         floatingBubblePref = findPreference<SwitchPreferenceCompat>("floating_bubble")?.apply {

@@ -27,7 +27,10 @@ data class WebCloneProfile(
     val domain: String,
     val userId: Int = 0,
     val desktopMode: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val adBlockEnabled: Boolean = true,
+    val webrtcShieldEnabled: Boolean = true,
+    val customUserAgent: String = ""
 ) {
     fun syntheticPackageName(): String = WebCloneStore.syntheticPackage(id)
 }
@@ -183,6 +186,11 @@ object WebCloneStore {
     }
 
     @Synchronized
+    fun findSlotForProfile(context: Context, profileId: String): Int? {
+        return loadLeases(context).values.firstOrNull { it.profileId == profileId }?.slotIndex
+    }
+
+    @Synchronized
     fun releaseProcessLease(context: Context, profileId: String) {
         val leases = loadLeases(context).toMutableMap()
         val matchingSlots = leases.values.filter { it.profileId == profileId }.map { it.slotIndex }
@@ -267,6 +275,9 @@ object WebCloneStore {
             val userId = props.getProperty("${p}userId")?.toIntOrNull() ?: 0
             val desktop = props.getProperty("${p}desktop")?.toBoolean() ?: false
             val createdAt = props.getProperty("${p}createdAt")?.toLongOrNull() ?: 0L
+            val adBlock = props.getProperty("${p}adBlock")?.toBoolean() ?: true
+            val webrtcShield = props.getProperty("${p}webrtcShield")?.toBoolean() ?: true
+            val customUa = props.getProperty("${p}customUa")?.trim().orEmpty()
             WebCloneProfile(
                 id = id,
                 name = name,
@@ -274,7 +285,10 @@ object WebCloneStore {
                 domain = domain,
                 userId = userId.coerceAtLeast(0),
                 desktopMode = desktop,
-                createdAt = createdAt
+                createdAt = createdAt,
+                adBlockEnabled = adBlock,
+                webrtcShieldEnabled = webrtcShield,
+                customUserAgent = customUa
             )
         }
     }
@@ -326,6 +340,19 @@ object WebCloneStore {
     }
 
     @Synchronized
+    fun upsertRestoredProfile(context: Context, restored: WebCloneProfile): WebCloneProfile {
+        val all = getAllProfiles(context)
+        val exists = all.any { it.id == restored.id }
+        val next = if (exists) {
+            all.map { if (it.id == restored.id) restored else it }
+        } else {
+            all + restored
+        }
+        saveAllProfiles(context, next)
+        return restored
+    }
+
+    @Synchronized
     fun deleteProfile(context: Context, id: String): Boolean {
         val all = getAllProfiles(context)
         val target = all.firstOrNull { it.id == id } ?: return false
@@ -367,6 +394,11 @@ object WebCloneStore {
                 props.setProperty("${p}userId", prof.userId.toString())
                 props.setProperty("${p}desktop", prof.desktopMode.toString())
                 props.setProperty("${p}createdAt", prof.createdAt.toString())
+                props.setProperty("${p}adBlock", prof.adBlockEnabled.toString())
+                props.setProperty("${p}webrtcShield", prof.webrtcShieldEnabled.toString())
+                if (prof.customUserAgent.isNotBlank()) {
+                    props.setProperty("${p}customUa", prof.customUserAgent)
+                }
             }
             val file = File(context.applicationContext.filesDir, STORE_FILE)
             val tmp = File(file.parentFile, "$STORE_FILE.tmp")

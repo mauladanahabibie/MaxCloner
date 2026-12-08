@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.Dialog
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -12,6 +14,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.os.Process
 import android.util.Log
@@ -30,6 +34,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.Authenticator
@@ -42,6 +47,10 @@ import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.ActivityWebCloneBinding
+import top.niunaijun.blackboxa.databinding.DialogWebToolsBinding
+import top.niunaijun.blackboxa.util.ActiveTabsStore
+import top.niunaijun.blackboxa.util.BrowserTabBarHelper
+import top.niunaijun.blackboxa.util.CloneDetailsInspector
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.CloneProxyConfig
 import top.niunaijun.blackboxa.util.NetworkIpChecker
@@ -49,6 +58,7 @@ import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.VpnAppIntegration
 import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
+import top.niunaijun.blackboxa.util.WebClonePrivacyHelper
 import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.view.base.BaseActivity
@@ -64,6 +74,23 @@ open class WebCloneActivity : BaseActivity() {
     private var profile: WebCloneProfile? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var desktopMode: Boolean = false
+    @Volatile
+    private var adBlockEnabled: Boolean = true
+    @Volatile
+    private var webrtcShieldEnabled: Boolean = true
+    private var customUserAgent: String = ""
+    private var autoRefreshSeconds: Int = 0
+    private val autoRefreshHandler = Handler(Looper.getMainLooper())
+    private val autoRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (autoRefreshSeconds > 0 && !isFinishing && !isDestroyed) {
+                if (!VpnKillSwitchMonitor.shouldBlockTraffic(requireVpnGuard, vpnCurrentlyActive)) {
+                    binding.webView.reload()
+                }
+                autoRefreshHandler.postDelayed(this, autoRefreshSeconds * 1000L)
+            }
+        }
+    }
     private var popupDialog: Dialog? = null
     @Volatile
     private var requireVpnGuard: Boolean = false
@@ -103,11 +130,15 @@ open class WebCloneActivity : BaseActivity() {
         }
         profile = loaded
         desktopMode = loaded.desktopMode
+        adBlockEnabled = loaded.adBlockEnabled
+        webrtcShieldEnabled = loaded.webrtcShieldEnabled
+        customUserAgent = loaded.customUserAgent
 
         applyTaskLabel(loaded.name)
         applyPerCloneProxyIfConfigured(loaded)
         refreshVpnKillSwitchState(loaded)
         initTopBar(loaded)
+        refreshTabBar(loaded)
         initKillSwitchOverlay()
         initWebView(loaded)
         setupBackNavigation()
@@ -130,8 +161,21 @@ open class WebCloneActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        profile?.let { refreshVpnKillSwitchState(it) }
+        profile?.let {
+            refreshVpnKillSwitchState(it)
+            refreshTabBar(it)
+        }
         updateKillSwitchOverlay(autoReloadOnRecover = true)
+    }
+
+    private fun refreshTabBar(prof: WebCloneProfile) {
+        val currentTabId = ActiveTabsStore.buildTabId(prof.userId, prof.syntheticPackageName())
+        BrowserTabBarHelper.bindTabBar(
+            activity = this,
+            tabBarRoot = binding.browserTabBar.root,
+            activeTabId = currentTabId,
+            hideWhenEmpty = true
+        )
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -164,6 +208,7 @@ open class WebCloneActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        autoRefreshHandler.removeCallbacks(autoRefreshRunnable)
         unregisterVpnListener?.invoke()
         unregisterVpnListener = null
         flushCookiesSafely()
@@ -286,6 +331,12 @@ open class WebCloneActivity : BaseActivity() {
         binding.tvWebUrl.text = prof.domain
         updateDesktopTint()
 
+        val openTools = View.OnClickListener {
+            showWebToolsDialog()
+        }
+        binding.tvWebTitle.setOnClickListener(openTools)
+        binding.tvWebUrl.setOnClickListener(openTools)
+
         binding.btnWebBack.setOnClickListener {
             flushCookiesSafely()
             finish()
@@ -361,6 +412,9 @@ open class WebCloneActivity : BaseActivity() {
                     runOnUiThread { updateKillSwitchOverlay(autoReloadOnRecover = false) }
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
+                if (adBlockEnabled && WebClonePrivacyHelper.shouldBlockAdOrTracker(request?.url?.host)) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -382,15 +436,25 @@ open class WebCloneActivity : BaseActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                if (desktopMode && view != null) {
-                    injectDesktopViewport(view)
+                if (view != null) {
+                    if (webrtcShieldEnabled) {
+                        view.evaluateJavascript(WebClonePrivacyHelper.WEBRTC_SHIELD_JS, null)
+                    }
+                    if (desktopMode) {
+                        injectDesktopViewport(view)
+                    }
                 }
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
-                if (desktopMode && view != null) {
-                    injectDesktopViewport(view)
+                if (view != null) {
+                    if (webrtcShieldEnabled) {
+                        view.evaluateJavascript(WebClonePrivacyHelper.WEBRTC_SHIELD_JS, null)
+                    }
+                    if (desktopMode) {
+                        injectDesktopViewport(view)
+                    }
                 }
             }
 
@@ -399,8 +463,13 @@ open class WebCloneActivity : BaseActivity() {
                 if (!url.isNullOrBlank()) {
                     binding.tvWebUrl.text = WebCloneStore.extractDomain(url)
                 }
-                if (desktopMode && view != null) {
-                    injectDesktopViewport(view)
+                if (view != null) {
+                    if (webrtcShieldEnabled) {
+                        view.evaluateJavascript(WebClonePrivacyHelper.WEBRTC_SHIELD_JS, null)
+                    }
+                    if (desktopMode) {
+                        injectDesktopViewport(view)
+                    }
                 }
                 // Commit login cookies to disk immediately so sessions never auto-logout.
                 flushCookiesSafely()
@@ -529,13 +598,150 @@ open class WebCloneActivity : BaseActivity() {
         }
     }
 
+    private fun showWebToolsDialog() {
+        val current = profile ?: return
+        val toolsBinding = DialogWebToolsBinding.inflate(layoutInflater)
+        val liveUrl = binding.webView.url?.takeIf { it.isNotBlank() && it != "about:blank" } ?: current.url
+        toolsBinding.etWebToolUrl.setText(liveUrl)
+        toolsBinding.switchWebAdBlock.isChecked = adBlockEnabled
+        toolsBinding.switchWebRtcShield.isChecked = webrtcShieldEnabled
+
+        fun refreshAutoRefreshLabel() {
+            toolsBinding.btnWebToolAutoRefresh.text = when (autoRefreshSeconds) {
+                30 -> getString(R.string.web_auto_refresh_active, "30s")
+                60 -> getString(R.string.web_auto_refresh_active, "1m")
+                300 -> getString(R.string.web_auto_refresh_active, "5m")
+                else -> getString(R.string.web_auto_refresh_off)
+            }
+        }
+        refreshAutoRefreshLabel()
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(current.name)
+            .setView(toolsBinding.root)
+            .setPositiveButton(R.string.done, null)
+            .create()
+
+        toolsBinding.btnWebToolGo.setOnClickListener {
+            val typed = toolsBinding.etWebToolUrl.text?.toString()?.trim().orEmpty()
+            val normalized = WebCloneStore.normalizeUrl(typed)
+            if (normalized.isNotBlank()) {
+                loadUrlWithMode(normalized)
+                dialog.dismiss()
+            }
+        }
+
+        toolsBinding.btnWebToolCopyUrl.setOnClickListener {
+            val urlToCopy = toolsBinding.etWebToolUrl.text?.toString()?.trim().orEmpty().ifBlank { liveUrl }
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("url", urlToCopy))
+            Toast.makeText(this, R.string.web_url_copied, Toast.LENGTH_SHORT).show()
+        }
+
+        toolsBinding.btnWebToolFind.setOnClickListener {
+            val query = toolsBinding.etWebToolFind.text?.toString()?.trim().orEmpty()
+            if (query.isEmpty()) {
+                binding.webView.clearMatches()
+            } else {
+                binding.webView.findAllAsync(query)
+                dialog.dismiss()
+            }
+        }
+
+        toolsBinding.rowWebAdBlock.setOnClickListener { toolsBinding.switchWebAdBlock.toggle() }
+        toolsBinding.switchWebAdBlock.setOnCheckedChangeListener { _, checked ->
+            adBlockEnabled = checked
+            profile?.let { p ->
+                val updated = p.copy(adBlockEnabled = checked)
+                profile = updated
+                WebCloneStore.updateProfile(this, updated)
+            }
+        }
+
+        toolsBinding.rowWebRtcShield.setOnClickListener { toolsBinding.switchWebRtcShield.toggle() }
+        toolsBinding.switchWebRtcShield.setOnCheckedChangeListener { _, checked ->
+            webrtcShieldEnabled = checked
+            profile?.let { p ->
+                val updated = p.copy(webrtcShieldEnabled = checked)
+                profile = updated
+                WebCloneStore.updateProfile(this, updated)
+            }
+        }
+
+        toolsBinding.btnWebToolAutoRefresh.setOnClickListener {
+            autoRefreshSeconds = when (autoRefreshSeconds) {
+                0 -> 30
+                30 -> 60
+                60 -> 300
+                else -> 0
+            }
+            autoRefreshHandler.removeCallbacks(autoRefreshRunnable)
+            if (autoRefreshSeconds > 0) {
+                autoRefreshHandler.postDelayed(autoRefreshRunnable, autoRefreshSeconds * 1000L)
+            }
+            refreshAutoRefreshLabel()
+        }
+
+        toolsBinding.btnWebToolUaPreset.setOnClickListener {
+            val labels = arrayOf(
+                getString(R.string.web_ua_default),
+                "Windows Chrome (Desktop)",
+                "macOS Safari (Desktop)",
+                "iPhone Safari (Mobile)"
+            )
+            val values = arrayOf(
+                "",
+                WebClonePrivacyHelper.UA_WINDOWS_CHROME,
+                WebClonePrivacyHelper.UA_MAC_SAFARI,
+                WebClonePrivacyHelper.UA_IPHONE_SAFARI
+            )
+            val currentIdx = values.indexOf(customUserAgent).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.web_ua_preset_button)
+                .setSingleChoiceItems(labels, currentIdx) { picker, which ->
+                    customUserAgent = values[which]
+                    val isDesktopUa = which == 1 || which == 2
+                    if (which > 0) {
+                        desktopMode = isDesktopUa
+                    }
+                    profile?.let { p ->
+                        val updated = p.copy(customUserAgent = customUserAgent, desktopMode = desktopMode)
+                        profile = updated
+                        WebCloneStore.updateProfile(this, updated)
+                    }
+                    updateDesktopTint()
+                    applyUserAgent(binding.webView, desktopMode)
+                    loadUrlWithMode(liveUrl)
+                    picker.dismiss()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+
+        toolsBinding.btnWebToolDetails.setOnClickListener {
+            dialog.dismiss()
+            val info = AppInfo(
+                name = current.name,
+                icon = WebCloneStore.buildWebIconDrawable(this, current.domain, current.name),
+                packageName = current.syntheticPackageName(),
+                sourceDir = current.url,
+                isXpModule = false,
+                userId = current.userId,
+                originalName = current.domain
+            )
+            CloneDetailsInspector.showDialog(this, info)
+        }
+
+        dialog.show()
+    }
+
     private fun applyUserAgent(webView: WebView, desktop: Boolean) {
         val defaultUa = WebSettings.getDefaultUserAgent(this)
-        webView.settings.userAgentString = if (desktop) {
-            DESKTOP_USER_AGENT
-        } else {
-            // Strip "; wv" marker so Google/Shopee/Instagram/TikTok treat this as full Chrome Mobile.
-            defaultUa.replace("; wv", "")
+        webView.settings.userAgentString = when {
+            customUserAgent.isNotBlank() -> customUserAgent
+            desktop -> DESKTOP_USER_AGENT
+            else -> defaultUa.replace("; wv", "")
         }
         webView.settings.useWideViewPort = true
         webView.settings.loadWithOverviewMode = true
@@ -634,11 +840,14 @@ open class WebCloneActivity : BaseActivity() {
         fun slotClass(slotIndex: Int): Class<out WebCloneActivity> =
             SLOT_CLASSES[slotIndex.coerceIn(0, SLOT_CLASSES.lastIndex)]
 
-        fun launch(context: Context, profile: WebCloneProfile) {
+        fun launch(context: Context, profile: WebCloneProfile, noAnimation: Boolean = false) {
             val decision = WebCloneStore.assignProcessSlot(context, profile.id)
             val intent = Intent(context, slotClass(decision.slotIndex)).apply {
                 putExtra(EXTRA_PROFILE_ID, profile.id)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (noAnimation) {
+                    addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                }
             }
             context.startActivity(intent)
         }

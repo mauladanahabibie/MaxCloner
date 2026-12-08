@@ -13,6 +13,13 @@
         android:background="@color/mc_surface"
         android:orientation="vertical">
 
+        <include
+            android:id="@+id/browserTabBar"
+            layout="@layout/view_browser_tab_bar"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="52dp"

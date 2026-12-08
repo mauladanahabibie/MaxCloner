@@ -62,6 +62,11 @@ object CloneBackupManager {
             File(appDir(pkg), "splits")
 
         fun findWebViewDirs(userId: Int, pkg: String): List<File> {
+            if (WebCloneStore.isWebClonePackage(pkg)) {
+                val suffix = WebCloneStore.profileDataSuffix(WebCloneStore.extractId(pkg))
+                val dir = File(hostDataDir, "app_webview_$suffix")
+                return if (dir.isDirectory) listOf(dir) else emptyList()
+            }
             val files = hostDataDir.listFiles() ?: return emptyList()
             val colonExact = "app_webview_${userId}:$pkg"
             val colonPrefix = "$colonExact:"
@@ -82,7 +87,9 @@ object CloneBackupManager {
         val userId: Int,
         val spaceRemark: String? = null,
         val versionCode: Long = 0L,
-        val customLabel: String? = null
+        val customLabel: String? = null,
+        val webUrl: String? = null,
+        val webDesktopMode: Boolean = false
     )
 
     data class CloneBackupEntry(
@@ -93,7 +100,9 @@ object CloneBackupManager {
         val spaceRemark: String?,
         val versionCode: Long,
         val hasEmbeddedApk: Boolean,
-        val customLabel: String? = null
+        val customLabel: String? = null,
+        val webUrl: String? = null,
+        val webDesktopMode: Boolean = false
     )
 
     data class BackupManifest(
@@ -226,7 +235,9 @@ object CloneBackupManager {
                         spaceRemark = target.spaceRemark,
                         versionCode = target.versionCode,
                         hasEmbeddedApk = hasEmbeddedApk,
-                        customLabel = target.customLabel
+                        customLabel = target.customLabel,
+                        webUrl = target.webUrl,
+                        webDesktopMode = target.webDesktopMode
                     )
                 )
 
@@ -239,6 +250,10 @@ object CloneBackupManager {
                 }
                 if (!target.customLabel.isNullOrBlank()) {
                     manifestProps.setProperty("${keyPrefix}customLabel", target.customLabel)
+                }
+                if (!target.webUrl.isNullOrBlank()) {
+                    manifestProps.setProperty("${keyPrefix}webUrl", target.webUrl)
+                    manifestProps.setProperty("${keyPrefix}webDesktop", target.webDesktopMode.toString())
                 }
                 manifestProps.setProperty("${keyPrefix}versionCode", target.versionCode.toString())
                 manifestProps.setProperty("${keyPrefix}hasEmbeddedApk", hasEmbeddedApk.toString())
@@ -299,7 +314,9 @@ object CloneBackupManager {
                     spaceRemark = props.getProperty("${prefix}spaceRemark"),
                     versionCode = props.getProperty("${prefix}versionCode")?.toLongOrNull() ?: 0L,
                     hasEmbeddedApk = props.getProperty("${prefix}hasEmbeddedApk")?.toBoolean() ?: false,
-                    customLabel = props.getProperty("${prefix}customLabel")?.takeIf { it.isNotBlank() }
+                    customLabel = props.getProperty("${prefix}customLabel")?.takeIf { it.isNotBlank() },
+                    webUrl = props.getProperty("${prefix}webUrl")?.takeIf { it.isNotBlank() },
+                    webDesktopMode = props.getProperty("${prefix}webDesktop")?.toBoolean() ?: false
                 )
             )
         }
@@ -320,7 +337,8 @@ object CloneBackupManager {
         remarkRestorer: (targetUserId: Int, remark: String) -> Unit = { _, _ -> },
         stopHook: (String, Int) -> Unit = { _, _ -> },
         postInstallHook: (pkg: String, targetUserId: Int) -> Unit = { _, _ -> },
-        labelRestorer: (pkg: String, targetUserId: Int, customLabel: String) -> Unit = { _, _, _ -> }
+        labelRestorer: (pkg: String, targetUserId: Int, customLabel: String) -> Unit = { _, _, _ -> },
+        webProfileRestorer: ((entry: CloneBackupEntry, targetUserId: Int, stagedWebViewsDir: File?) -> String?)? = null
     ): ImportResult {
         val manifest = backupStreamFactory().use { readManifestFromStream(it) }
         val stagingRoot = File(env.virtualRoot, "cache/backup_import_${System.nanoTime()}").apply {
@@ -358,6 +376,26 @@ object CloneBackupManager {
             for (cloneEntry in manifest.entries) {
                 val cloneStage = File(stagingRoot, "clones/${cloneEntry.index}")
                 val targetUserId = targetUserResolver(cloneEntry).coerceAtLeast(0)
+
+                if (WebCloneStore.isWebClonePackage(cloneEntry.packageName) && webProfileRestorer != null) {
+                    val stagedWebViews = File(cloneStage, "host_webview").takeIf { it.isDirectory }
+                    val restoredPkg = webProfileRestorer(cloneEntry, targetUserId, stagedWebViews)
+                    if (restoredPkg != null) {
+                        postInstallHook(restoredPkg, targetUserId)
+                        restoredItems.add(
+                            ImportedCloneItem(
+                                packageName = restoredPkg,
+                                appName = cloneEntry.appName,
+                                sourceUserId = cloneEntry.userId,
+                                targetUserId = targetUserId
+                            )
+                        )
+                    } else {
+                        skippedPackages.add(cloneEntry.appName)
+                    }
+                    continue
+                }
+
                 val embeddedBase = File(cloneStage, "apk/base.apk").takeIf { it.isFile }
                 val embeddedSplits = File(cloneStage, "apk/splits").takeIf { it.isDirectory }
 
@@ -448,7 +486,12 @@ object CloneBackupManager {
 
     fun exportSingleClone(context: Context, info: AppInfo, outputUri: Uri): BackupManifest {
         val core = BlackBoxCore.get()
-        val versionCode = runCatching {
+        val isWeb = WebCloneStore.isWebClonePackage(info.packageName)
+        val webProfile = if (isWeb) WebCloneStore.getProfileByPackage(context, info.packageName) else null
+        if (webProfile != null) {
+            WebCloneStore.releaseProcessLease(context, webProfile.id)
+        }
+        val versionCode = if (isWeb) 0L else runCatching {
             val pkgInfo = BlackBoxCore.getBPackageManager().getPackageInfo(info.packageName, 0, info.userId)
             @Suppress("DEPRECATION")
             pkgInfo?.versionCode?.toLong() ?: 0L
@@ -456,11 +499,13 @@ object CloneBackupManager {
 
         val target = CloneBackupTarget(
             packageName = info.packageName,
-            appName = info.name,
+            appName = webProfile?.name ?: info.name,
             userId = info.userId,
             spaceRemark = AppManager.getCustomSpaceRemark(info.userId),
             versionCode = versionCode,
-            customLabel = CloneMetadataStore.getCustomLabel(context, info.userId, info.packageName)
+            customLabel = CloneMetadataStore.getCustomLabel(context, info.userId, info.packageName),
+            webUrl = webProfile?.url ?: if (isWeb) info.sourceDir else null,
+            webDesktopMode = webProfile?.desktopMode ?: false
         )
         val out = context.contentResolver.openOutputStream(outputUri)
             ?: throw IllegalStateException("Unable to open destination file")
@@ -470,8 +515,8 @@ object CloneBackupManager {
                 mode = BackupMode.SINGLE,
                 env = androidEnvironment(context),
                 outputStream = stream,
-                accountsProvider = { uid -> BAccountManager.get().exportUserAccounts(uid) },
-                stopHook = { pkg, uid -> core.stopPackage(pkg, uid) }
+                accountsProvider = { uid -> if (isWeb) ByteArray(0) else BAccountManager.get().exportUserAccounts(uid) },
+                stopHook = { pkg, uid -> if (!WebCloneStore.isWebClonePackage(pkg)) core.stopPackage(pkg, uid) }
             )
         }
     }
@@ -505,6 +550,22 @@ object CloneBackupManager {
             }
         }
 
+        for (webProf in WebCloneStore.getAllProfiles(context)) {
+            WebCloneStore.releaseProcessLease(context, webProf.id)
+            targets.add(
+                CloneBackupTarget(
+                    packageName = webProf.syntheticPackageName(),
+                    appName = webProf.name,
+                    userId = webProf.userId,
+                    spaceRemark = AppManager.getCustomSpaceRemark(webProf.userId),
+                    versionCode = 0L,
+                    customLabel = CloneMetadataStore.getCustomLabel(context, webProf.userId, webProf.syntheticPackageName()),
+                    webUrl = webProf.url,
+                    webDesktopMode = webProf.desktopMode
+                )
+            )
+        }
+
         val out = context.contentResolver.openOutputStream(outputUri)
             ?: throw IllegalStateException("Unable to open destination file")
         return out.use { stream ->
@@ -514,7 +575,7 @@ object CloneBackupManager {
                 env = androidEnvironment(context),
                 outputStream = stream,
                 accountsProvider = { uid -> BAccountManager.get().exportUserAccounts(uid) },
-                stopHook = { pkg, uid -> core.stopPackage(pkg, uid) }
+                stopHook = { pkg, uid -> if (!WebCloneStore.isWebClonePackage(pkg)) core.stopPackage(pkg, uid) }
             )
         }
     }
@@ -570,6 +631,40 @@ object CloneBackupManager {
             },
             labelRestorer = { pkg, targetUserId, customLabel ->
                 CloneMetadataStore.setCustomLabel(context, targetUserId, pkg, customLabel)
+            },
+            webProfileRestorer = { entry, targetUserId, stagedWebViewsDir ->
+                val url = entry.webUrl?.takeIf { it.isNotBlank() } ?: return@importFromStream null
+                val restoredProfile = if (importAsNewSlotForSingle) {
+                    WebCloneStore.createProfile(
+                        context = context,
+                        name = entry.customLabel ?: entry.appName,
+                        rawUrl = url,
+                        userId = targetUserId,
+                        desktopMode = entry.webDesktopMode
+                    )
+                } else {
+                    val originalId = WebCloneStore.extractId(entry.packageName)
+                    WebCloneStore.releaseProcessLease(context, originalId)
+                    WebCloneStore.upsertRestoredProfile(
+                        context,
+                        WebCloneProfile(
+                            id = originalId,
+                            name = entry.customLabel ?: entry.appName,
+                            url = WebCloneStore.normalizeUrl(url),
+                            domain = WebCloneStore.extractDomain(url),
+                            userId = targetUserId,
+                            desktopMode = entry.webDesktopMode
+                        )
+                    )
+                } ?: return@importFromStream null
+
+                val srcWebDir = stagedWebViewsDir?.listFiles()?.firstOrNull { it.isDirectory }
+                if (srcWebDir != null) {
+                    val destSuffix = WebCloneStore.profileDataSuffix(restoredProfile.id)
+                    val destDir = resolveSafeZipTarget(env.hostDataDir, "app_webview_$destSuffix")
+                    replaceDirContents(srcWebDir, destDir)
+                }
+                restoredProfile.syntheticPackageName()
             }
         )
     }

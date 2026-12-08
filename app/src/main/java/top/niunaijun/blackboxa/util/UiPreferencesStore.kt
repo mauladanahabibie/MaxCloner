@@ -43,6 +43,7 @@ object UiPreferencesStore {
     const val KEY_FLOATING_CATEGORY = "floating_selected_category"
     const val KEY_NOTIF_PERM_ASKED = "notif_perm_prompted"
     const val KEY_DEFAULT_VPN_PKG = "default_vpn_package"
+    const val KEY_DEFAULT_OPEN_IN_TAB = "default_open_in_tab"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -117,5 +118,12 @@ object UiPreferencesStore {
         val clean = packageName?.trim()?.takeIf { it.isNotEmpty() }
         if (clean == null) editor.remove(KEY_DEFAULT_VPN_PKG) else editor.putString(KEY_DEFAULT_VPN_PKG, clean)
         editor.commit()
+    }
+
+    fun isDefaultOpenInTab(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DEFAULT_OPEN_IN_TAB, false)
+
+    fun setDefaultOpenInTab(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DEFAULT_OPEN_IN_TAB, enabled).commit()
     }
 }

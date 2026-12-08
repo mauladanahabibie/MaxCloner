@@ -36,12 +36,15 @@ import top.niunaijun.blackboxa.data.AppsRepository
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogRenameSpaceBinding
 import top.niunaijun.blackboxa.databinding.DialogWebCloneBinding
+import top.niunaijun.blackboxa.util.BrowserTabBarHelper
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.PrivacyLockManager
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
+import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
@@ -51,6 +54,7 @@ import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 import top.niunaijun.blackboxa.view.list.ListActivity
 import top.niunaijun.blackboxa.view.setting.SettingActivity
+import top.niunaijun.blackboxa.view.web.InAppWebTabController
 import top.niunaijun.blackboxa.view.web.WebCloneActivity
 
 class MainActivity : LoadingActivity() {
@@ -58,10 +62,22 @@ class MainActivity : LoadingActivity() {
     private val viewBinding: ActivityMainBinding by inflate()
 
     private lateinit var mViewPagerAdapter: ViewPagerAdapter
+    private lateinit var inAppTabController: InAppWebTabController
     private val fragmentList = mutableListOf<AppsFragment>()
     private var currentUser = AppsFragment.ALL_USERS_ID
     private var pendingSingleExport: AppInfo? = null
     private var lastHostSyncMillis = 0L
+    private var isLockPromptShowing = false
+
+    private val deviceCredentialLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isLockPromptShowing = false
+            if (result.resultCode == RESULT_OK) {
+                PrivacyLockManager.markUnlocked()
+            } else {
+                finish()
+            }
+        }
 
     companion object {
         private const val TAG = "MainActivity"
@@ -93,7 +109,7 @@ class MainActivity : LoadingActivity() {
             initFab()
             initSearchBar()
             initSpaceControls()
-            initFloatingSwitcherBar()
+            inAppTabController = InAppWebTabController(this, viewBinding).apply { init() }
             setupBackHandler()
             VpnKillSwitchMonitor.startAppCloneWatcher(applicationContext)
 
@@ -112,27 +128,63 @@ class MainActivity : LoadingActivity() {
 
     override fun onResume() {
         super.onResume()
+        enforcePrivacyLockIfNeeded()
         FloatingBubbleService.syncState(this)
-        syncFloatingSwitchUi()
+        if (this::inAppTabController.isInitialized) {
+            inAppTabController.onResume()
+        }
         invalidateOptionsMenu()
         syncClonesWithHostUpdates()
     }
 
-    private fun initFloatingSwitcherBar() {
-        syncFloatingSwitchUi()
-        viewBinding.floatingSwitcherBar.setOnClickListener {
-            viewBinding.switchFloatingBubble.toggle()
+    override fun onPause() {
+        super.onPause()
+        if (this::inAppTabController.isInitialized) {
+            inAppTabController.onPause()
         }
     }
 
-    private fun syncFloatingSwitchUi() {
-        val enabled = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
-            FloatingBubbleService.canDrawOverlays(this)
-        viewBinding.switchFloatingBubble.setOnCheckedChangeListener(null)
-        viewBinding.switchFloatingBubble.isChecked = enabled
-        viewBinding.switchFloatingBubble.setOnCheckedChangeListener { _, isChecked ->
-            handleFloatingBubbleToggle(isChecked)
+    override fun onDestroy() {
+        if (this::inAppTabController.isInitialized) {
+            inAppTabController.onDestroy()
         }
+        super.onDestroy()
+    }
+
+    fun openWebCloneInAppTab(profile: WebCloneProfile) {
+        if (this::inAppTabController.isInitialized) {
+            inAppTabController.openProfileInTab(profile)
+        } else {
+            WebCloneActivity.launch(this, profile)
+        }
+    }
+
+    private fun enforcePrivacyLockIfNeeded() {
+        if (isLockPromptShowing || !PrivacyLockManager.needsUnlock(this)) return
+        isLockPromptShowing = true
+        if (!PrivacyLockManager.hasPin(this) && PrivacyLockManager.isDeviceCredentialAvailable(this)) {
+            val intent = PrivacyLockManager.createDeviceCredentialIntent(this)
+            if (intent != null) {
+                deviceCredentialLauncher.launch(intent)
+                return
+            }
+        }
+        PrivacyLockManager.showUnlockDialog(
+            activity = this,
+            onRequestDeviceBiometric = {
+                val intent = PrivacyLockManager.createDeviceCredentialIntent(this)
+                if (intent != null) {
+                    deviceCredentialLauncher.launch(intent)
+                } else {
+                    isLockPromptShowing = false
+                }
+            },
+            onUnlocked = { isLockPromptShowing = false },
+            onCancel = {
+                isLockPromptShowing = false
+                finish()
+            }
+        )
     }
 
     private fun syncClonesWithHostUpdates() {
@@ -160,6 +212,11 @@ class MainActivity : LoadingActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (this@MainActivity::inAppTabController.isInitialized &&
+                        inAppTabController.handleBackPress()
+                    ) {
+                        return
+                    }
                     if (viewBinding.mainSearchContainer.visibility == View.VISIBLE) {
                         closeSearchBar()
                     } else {
@@ -490,7 +547,7 @@ class MainActivity : LoadingActivity() {
                     .setTextColor(ContextCompat.getColor(this, R.color.mc_text_primary))
                     .setActionTextColor(ContextCompat.getColor(this, R.color.mc_primary))
                     .setAction(R.string.open_now) {
-                        WebCloneActivity.launch(this, profile)
+                        openWebCloneInAppTab(profile)
                     }
                     .show()
             }
@@ -700,11 +757,11 @@ class MainActivity : LoadingActivity() {
             if (FloatingBubbleService.canDrawOverlays(this)) {
                 AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(true)
                 FloatingBubbleService.syncState(this)
-                syncFloatingSwitchUi()
+                invalidateOptionsMenu()
                 showMainSnackbar(getString(R.string.floating_bubble_enabled))
             } else {
                 AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(false)
-                syncFloatingSwitchUi()
+                invalidateOptionsMenu()
             }
         }
 
@@ -759,7 +816,7 @@ class MainActivity : LoadingActivity() {
 
     private fun handleFloatingBubbleToggle(enable: Boolean) {
         if (enable && !FloatingBubbleService.canDrawOverlays(this)) {
-            syncFloatingSwitchUi()
+            invalidateOptionsMenu()
             CloneBackupUiHelper.showOverlayPermissionDialog(this) { intent ->
                 overlayPermissionResult.launch(intent)
             }
@@ -767,7 +824,7 @@ class MainActivity : LoadingActivity() {
         }
         AppManager.mBlackBoxLoader.invalidFloatingBubbleEnable(enable)
         FloatingBubbleService.syncState(this)
-        syncFloatingSwitchUi()
+        invalidateOptionsMenu()
         showMainSnackbar(
             getString(if (enable) R.string.floating_bubble_enabled else R.string.floating_bubble_disabled)
         )
@@ -808,6 +865,19 @@ class MainActivity : LoadingActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu?): Boolean {
+        val floatingActive = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+            FloatingBubbleService.canDrawOverlays(this)
+        menu?.findItem(R.id.main_floating_bubble)?.icon?.let { drawable ->
+            val wrapped = DrawableCompat.wrap(drawable.mutate())
+            DrawableCompat.setTint(
+                wrapped,
+                ContextCompat.getColor(
+                    this,
+                    if (floatingActive) R.color.mc_primary else R.color.mc_text_primary
+                )
+            )
+            menu.findItem(R.id.main_floating_bubble)?.icon = wrapped
+        }
         menu?.findItem(R.id.rename_space)?.isVisible = (currentUser >= 0)
         menu?.findItem(R.id.stop_all_space)?.setTitle(
             if (currentUser == AppsFragment.ALL_USERS_ID) {
@@ -827,6 +897,12 @@ class MainActivity : LoadingActivity() {
             }
             R.id.main_check_ip -> {
                 NetworkUiHelper.showGlobalIpAndVpnDialog(this)
+                true
+            }
+            R.id.main_floating_bubble -> {
+                val active = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+                    FloatingBubbleService.canDrawOverlays(this)
+                handleFloatingBubbleToggle(!active)
                 true
             }
             R.id.main_setting -> {

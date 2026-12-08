@@ -41,10 +41,14 @@ object CloneBackupUiHelper {
 
     fun hasAnyClones(): Boolean {
         val core = BlackBoxCore.get()
-        return runCatching {
+        val hasAppClones = runCatching {
             core.users.any { user ->
                 core.getInstalledApplications(0, user.id).isNotEmpty()
             }
+        }.getOrDefault(false)
+        if (hasAppClones) return true
+        return runCatching {
+            WebCloneStore.getAllProfiles(top.niunaijun.blackboxa.app.App.getContext()).isNotEmpty()
         }.getOrDefault(false)
     }
 

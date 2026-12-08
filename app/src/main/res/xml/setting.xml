@@ -21,9 +21,36 @@
             app:summary="@string/floating_bubble_summary"
             app:title="@string/floating_bubble_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="default_open_in_tab"
+            app:summary="@string/default_open_in_tab_summary"
+            app:title="@string/default_open_in_tab_title" />
+
         <Preference
             android:key="theme_mode"
             android:title="@string/theme_mode_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/category_privacy_security">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="privacy_app_lock"
+            app:summary="@string/privacy_app_lock_summary"
+            app:title="@string/privacy_app_lock_title" />
+
+        <Preference
+            android:key="privacy_set_pin"
+            android:summary="@string/privacy_set_pin_summary"
+            android:title="@string/privacy_set_pin_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="privacy_flag_secure"
+            app:summary="@string/privacy_flag_secure_summary"
+            app:title="@string/privacy_flag_secure_title" />
 
     </PreferenceCategory>
 

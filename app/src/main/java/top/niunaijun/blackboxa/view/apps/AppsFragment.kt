@@ -27,6 +27,8 @@ import top.niunaijun.blackboxa.databinding.DialogRenameCloneBinding
 import top.niunaijun.blackboxa.databinding.FragmentAppsBinding
 import top.niunaijun.blackboxa.databinding.SheetAppActionsBinding
 import top.niunaijun.blackboxa.util.AppCategoryDetector
+import top.niunaijun.blackboxa.util.BrowserTabBarHelper
+import top.niunaijun.blackboxa.util.CloneDetailsInspector
 import top.niunaijun.blackboxa.util.CloneLayoutMode
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.InjectionUtil
@@ -615,7 +617,7 @@ class AppsFragment : Fragment() {
         }
 
         sheetBinding.rowCloneNotifications.visibility = if (isWebClone) View.GONE else View.VISIBLE
-        sheetBinding.actionExportClone.visibility = if (isWebClone) View.GONE else View.VISIBLE
+        sheetBinding.actionExportClone.visibility = View.VISIBLE
         sheetBinding.actionStop.visibility = if (isWebClone) View.GONE else View.VISIBLE
         if (isWebClone) {
             sheetBinding.tvCloneNextSubtitle.text = info.originalName
@@ -647,7 +649,26 @@ class AppsFragment : Fragment() {
 
         sheetBinding.actionOpen.setOnClickListener {
             dialog.dismiss()
-            launchApp(info)
+            if (isWebClone) {
+                launchWebCloneStandalone(info)
+            } else {
+                launchApp(info)
+            }
+        }
+
+        sheetBinding.actionOpenInTab.visibility = if (isWebClone) View.VISIBLE else View.GONE
+        sheetBinding.actionOpenInTab.setOnClickListener {
+            dialog.dismiss()
+            launchAppInTab(info)
+        }
+
+        sheetBinding.actionCloneDetails.setOnClickListener {
+            dialog.dismiss()
+            CloneDetailsInspector.showDialog(
+                ctx,
+                info,
+                onOpenInTab = if (isWebClone) ({ launchAppInTab(info) }) else null
+            )
         }
 
         sheetBinding.actionRenameClone.setOnClickListener {
@@ -698,6 +719,45 @@ class AppsFragment : Fragment() {
         dialog.show()
     }
 
+    private fun launchWebCloneStandalone(info: AppInfo, bypassVpnGuard: Boolean = false) {
+        val ctx = context ?: return
+        if (!bypassVpnGuard && info.requireVpn && !NetworkIpChecker.isVpnActive(ctx)) {
+            NetworkUiHelper.showVpnGuardPrompt(ctx, info) {
+                launchWebCloneStandalone(info, bypassVpnGuard = true)
+            }
+            return
+        }
+        val profile = WebCloneStore.getProfileByPackage(ctx, info.packageName)
+        if (profile != null) {
+            RecentClonesStore.recordClone(ctx, info.userId, info.packageName)
+            WebCloneActivity.launch(ctx, profile)
+        } else {
+            toast(R.string.start_fail)
+        }
+    }
+
+    private fun launchAppInTab(info: AppInfo, bypassVpnGuard: Boolean = false) {
+        val ctx = context ?: return
+        val hostActivity = activity ?: return
+        if (!bypassVpnGuard && info.requireVpn && !NetworkIpChecker.isVpnActive(ctx)) {
+            NetworkUiHelper.showVpnGuardPrompt(ctx, info) {
+                launchAppInTab(info, bypassVpnGuard = true)
+            }
+            return
+        }
+        if (WebCloneStore.isWebClonePackage(info.packageName)) {
+            val profile = WebCloneStore.getProfileByPackage(ctx, info.packageName)
+            if (profile != null) {
+                (hostActivity as? MainActivity)?.openWebCloneInAppTab(profile)
+                    ?: WebCloneActivity.launch(ctx, profile)
+            } else {
+                toast(R.string.start_fail)
+            }
+            return
+        }
+        BrowserTabBarHelper.openCloneInTab(hostActivity, info)
+    }
+
     private fun launchApp(info: AppInfo, bypassVpnGuard: Boolean = false) {
         val ctx = context
         if (!bypassVpnGuard && ctx != null && info.requireVpn && !NetworkIpChecker.isVpnActive(ctx)) {
@@ -709,8 +769,9 @@ class AppsFragment : Fragment() {
         if (WebCloneStore.isWebClonePackage(info.packageName) && ctx != null) {
             val profile = WebCloneStore.getProfileByPackage(ctx, info.packageName)
             if (profile != null) {
-                RecentClonesStore.recordClone(ctx, info.userId, info.packageName)
-                WebCloneActivity.launch(ctx, profile)
+                // Open Website Clones directly inside MaxCloner's In-App Tab Bar!
+                (activity as? MainActivity)?.openWebCloneInAppTab(profile)
+                    ?: WebCloneActivity.launch(ctx, profile)
             } else {
                 toast(R.string.start_fail)
             }

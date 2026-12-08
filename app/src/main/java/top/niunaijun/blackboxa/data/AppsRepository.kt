@@ -18,6 +18,7 @@ import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.bean.InstallOutcome
 import top.niunaijun.blackboxa.bean.InstalledAppBean
+import top.niunaijun.blackboxa.util.ActiveTabsStore
 import top.niunaijun.blackboxa.util.AppCategoryDetector
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.MemoryManager
@@ -532,6 +533,7 @@ class AppsRepository {
     ) {
         try {
             if (WebCloneStore.isWebClonePackage(packageName)) {
+                ActiveTabsStore.closeTab(App.getContext(), ActiveTabsStore.buildTabId(userID, packageName))
                 WebCloneStore.deleteProfile(App.getContext(), WebCloneStore.extractId(packageName))
                 outcomeLiveData.postValue(
                     InstallOutcome(
@@ -545,6 +547,7 @@ class AppsRepository {
                 return
             }
             BlackBoxCore.get().uninstallPackageAsUser(packageName, userID)
+            ActiveTabsStore.closeTab(App.getContext(), ActiveTabsStore.buildTabId(userID, packageName))
             ShortcutUtil.disableShortcut(App.getContext(), userID, packageName)
             RecentClonesStore.removeClone(App.getContext(), userID, packageName)
             CloneMetadataStore.removeCloneMetadata(App.getContext(), userID, packageName)
