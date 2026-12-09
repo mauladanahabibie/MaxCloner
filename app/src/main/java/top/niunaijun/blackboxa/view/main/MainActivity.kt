@@ -151,11 +151,13 @@ class MainActivity : LoadingActivity() {
         super.onDestroy()
     }
 
+    @Suppress("DEPRECATION") // overridePendingTransition(0, 0): tab opens must be instant
     fun openWebCloneInAppTab(profile: WebCloneProfile) {
         if (this::inAppTabController.isInitialized) {
             inAppTabController.openProfileInTab(profile)
         } else {
             WebCloneActivity.launch(this, profile)
+            overridePendingTransition(0, 0)
         }
     }
 

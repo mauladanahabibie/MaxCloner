@@ -840,7 +840,10 @@ open class WebCloneActivity : BaseActivity() {
         fun slotClass(slotIndex: Int): Class<out WebCloneActivity> =
             SLOT_CLASSES[slotIndex.coerceIn(0, SLOT_CLASSES.lastIndex)]
 
-        fun launch(context: Context, profile: WebCloneProfile, noAnimation: Boolean = false) {
+        // Opening a web clone must be instant: the system activity transition
+        // (~300ms slide/fade) made every tab open feel laggy. All callers get
+        // no animation unless they explicitly opt back in.
+        fun launch(context: Context, profile: WebCloneProfile, noAnimation: Boolean = true) {
             val decision = WebCloneStore.assignProcessSlot(context, profile.id)
             val intent = Intent(context, slotClass(decision.slotIndex)).apply {
                 putExtra(EXTRA_PROFILE_ID, profile.id)

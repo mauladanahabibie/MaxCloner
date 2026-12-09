@@ -1,5 +1,7 @@
 package top.niunaijun.blackboxa.view.apps
 
+import android.app.Activity
+import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -731,9 +733,15 @@ class AppsFragment : Fragment() {
         if (profile != null) {
             RecentClonesStore.recordClone(ctx, info.userId, info.packageName)
             WebCloneActivity.launch(ctx, profile)
+            suppressLaunchAnimation(ctx)
         } else {
             toast(R.string.start_fail)
         }
+    }
+
+    @Suppress("DEPRECATION") // overridePendingTransition(0, 0): tab opens must be instant
+    private fun suppressLaunchAnimation(context: Context?) {
+        (context as? Activity)?.overridePendingTransition(0, 0)
     }
 
     private fun launchAppInTab(info: AppInfo, bypassVpnGuard: Boolean = false) {
@@ -749,7 +757,10 @@ class AppsFragment : Fragment() {
             val profile = WebCloneStore.getProfileByPackage(ctx, info.packageName)
             if (profile != null) {
                 (hostActivity as? MainActivity)?.openWebCloneInAppTab(profile)
-                    ?: WebCloneActivity.launch(ctx, profile)
+                    ?: run {
+                        WebCloneActivity.launch(ctx, profile)
+                        suppressLaunchAnimation(ctx)
+                    }
             } else {
                 toast(R.string.start_fail)
             }
@@ -771,7 +782,10 @@ class AppsFragment : Fragment() {
             if (profile != null) {
                 // Open Website Clones directly inside MaxCloner's In-App Tab Bar!
                 (activity as? MainActivity)?.openWebCloneInAppTab(profile)
-                    ?: WebCloneActivity.launch(ctx, profile)
+                    ?: run {
+                        WebCloneActivity.launch(ctx, profile)
+                        suppressLaunchAnimation(ctx)
+                    }
             } else {
                 toast(R.string.start_fail)
             }

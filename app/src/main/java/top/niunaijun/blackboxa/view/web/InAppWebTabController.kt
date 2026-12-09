@@ -64,7 +64,14 @@ class InAppWebTabController(
     private val binding: ActivityMainBinding
 ) {
 
+    // One tab = one WebView, but several tabs may belong to the SAME web clone.
+    // All tabs of one clone share that clone's Chromium profile
+    // (WebCloneStore.profileDataSuffix(profile.id)), so they share cookies,
+    // localStorage and IndexedDB — i.e. one login session. Different clones
+    // keep different profile suffixes and stay fully isolated. Sessions are
+    // therefore keyed by a per-tab id, never by profile id.
     private class TabSession(
+        val tabId: String,
         var profile: WebCloneProfile,
         val webView: WebView,
         val cookieManager: CookieManager,
@@ -75,7 +82,8 @@ class InAppWebTabController(
     )
 
     private val sessions = LinkedHashMap<String, TabSession>()
-    private var activeProfileId: String? = null
+    private var activeTabId: String? = null
+    private var tabCounter = 0
     private var popupDialog: Dialog? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -83,6 +91,7 @@ class InAppWebTabController(
     private var vpnActive: Boolean = NetworkIpChecker.isVpnActive(activity)
     private var unregisterVpnListener: (() -> Unit)? = null
 
+    @Suppress("DEPRECATION") // overridePendingTransition(0, 0): tab opens must be instant
     fun init() {
         unregisterVpnListener = VpnKillSwitchMonitor.registerLiveListener(activity) { active ->
             vpnActive = active
@@ -147,8 +156,9 @@ class InAppWebTabController(
         binding.btnInAppWebPopout.setOnClickListener {
             val active = activeSession() ?: return@setOnClickListener
             val prof = active.profile
-            closeTab(prof.id)
+            closeTab(active.tabId)
             WebCloneActivity.launch(activity, prof)
+            activity.overridePendingTransition(0, 0)
         }
 
         binding.btnInAppKillSwitchOpenVpn.setOnClickListener {
@@ -174,7 +184,7 @@ class InAppWebTabController(
         }
     }
 
-    fun isWebTabVisible(): Boolean = activeProfileId != null
+    fun isWebTabVisible(): Boolean = activeTabId != null
 
     fun handleBackPress(): Boolean {
         val active = activeSession() ?: return false
@@ -213,29 +223,54 @@ class InAppWebTabController(
         binding.inAppWebContainer.removeAllViews()
     }
 
+    /**
+     * Open a clone from the main list: switch to its existing tab when one is
+     * already open, otherwise open a first tab for it.
+     */
     fun openProfileInTab(profile: WebCloneProfile) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             // Fallback for very old Android WebView (< 119): isolate via dedicated :web<k> process
             WebCloneActivity.launch(activity, profile)
+            activity.overridePendingTransition(0, 0)
             return
         }
 
         RecentClonesStore.recordClone(activity, profile.userId, profile.syntheticPackageName())
 
-        val existing = sessions[profile.id]
+        val existing = sessions.values.firstOrNull { it.profile.id == profile.id }
         if (existing != null) {
             existing.profile = profile
-            switchToTab(profile.id)
+            switchToTab(existing.tabId)
             return
         }
 
-        val session = createSession(profile)
-        sessions[profile.id] = session
+        openNewTabForProfile(profile)
+    }
+
+    /**
+     * Always open a NEW tab for a clone — even when it already has tabs.
+     * The new tab gets its own WebView but the SAME Chromium profile
+     * (WebCloneStore.profileDataSuffix(profile.id)), so it shares the
+     * clone's login session instead of asking to log in again. Used by the
+     * tab bar "+" picker; different clones still get different profiles.
+     */
+    fun openNewTabForProfile(profile: WebCloneProfile) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            WebCloneActivity.launch(activity, profile)
+            activity.overridePendingTransition(0, 0)
+            return
+        }
+
+        RecentClonesStore.recordClone(activity, profile.userId, profile.syntheticPackageName())
+
+        val tabId = "${profile.id}#${++tabCounter}"
+        val session = createSession(profile, tabId)
+        sessions[tabId] = session
         binding.inAppWebContainer.addView(
             session.webView,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        switchToTab(profile.id)
+        switchToTab(tabId)
 
         if (!VpnKillSwitchMonitor.shouldBlockTraffic(session.requireVpn, vpnActive)) {
             loadUrlWithMode(session, profile.url)
@@ -246,7 +281,7 @@ class InAppWebTabController(
 
     fun showHomeTab() {
         activeSession()?.let { runCatching { it.cookieManager.flush() } }
-        activeProfileId = null
+        activeTabId = null
         binding.homeHeaderGroup.visibility = View.VISIBLE
         binding.viewPager.visibility = View.VISIBLE
         binding.fab.visibility = View.VISIBLE
@@ -255,14 +290,14 @@ class InAppWebTabController(
         renderTabStrip()
     }
 
-    fun closeTab(profileId: String) {
-        val removed = sessions.remove(profileId) ?: return
+    fun closeTab(tabId: String) {
+        val removed = sessions.remove(tabId) ?: return
         removed.autoRefreshRunnable?.let { handler.removeCallbacks(it) }
         runCatching { removed.cookieManager.flush() }
         binding.inAppWebContainer.removeView(removed.webView)
         runCatching { removed.webView.destroy() }
 
-        if (activeProfileId == profileId) {
+        if (activeTabId == tabId) {
             val nextId = sessions.keys.lastOrNull()
             if (nextId != null) {
                 switchToTab(nextId)
@@ -274,9 +309,15 @@ class InAppWebTabController(
         }
     }
 
-    private fun switchToTab(profileId: String) {
-        val target = sessions[profileId] ?: return
-        activeProfileId = profileId
+    private fun switchToTab(tabId: String) {
+        val target = sessions[tabId] ?: return
+        activeTabId = tabId
+
+        // Refresh the tab's profile copy: a sibling tab may have changed
+        // settings (e.g. desktop mode) in the store meanwhile.
+        runCatching {
+            WebCloneStore.getProfileById(activity, target.profile.id)?.let { target.profile = it }
+        }
 
         binding.homeHeaderGroup.visibility = View.GONE
         binding.viewPager.visibility = View.GONE
@@ -284,7 +325,7 @@ class InAppWebTabController(
         binding.inAppTabWorkspace.visibility = View.VISIBLE
 
         for ((id, session) in sessions) {
-            session.webView.visibility = if (id == profileId) View.VISIBLE else View.GONE
+            session.webView.visibility = if (id == tabId) View.VISIBLE else View.GONE
         }
 
         binding.tvInAppWebTitle.text = target.profile.name
@@ -297,7 +338,15 @@ class InAppWebTabController(
         renderTabStrip()
     }
 
-    private fun activeSession(): TabSession? = activeProfileId?.let { sessions[it] }
+    private fun activeSession(): TabSession? = activeTabId?.let { sessions[it] }
+
+    /** Display title for a tab: same-clone tabs are numbered so the strip stays readable. */
+    private fun tabDisplayTitle(session: TabSession): String {
+        val siblings = sessions.values.filter { it.profile.id == session.profile.id }
+        if (siblings.size <= 1) return session.profile.name
+        val index = siblings.indexOf(session) + 1
+        return "${session.profile.name} $index"
+    }
 
     private fun refreshSessionVpnState(session: TabSession) {
         val pkg = session.profile.syntheticPackageName()
@@ -337,8 +386,11 @@ class InAppWebTabController(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createSession(profile: WebCloneProfile): TabSession {
+    private fun createSession(profile: WebCloneProfile, tabId: String): TabSession {
         val webView = WebView(activity)
+        // Chromium profile is keyed by the CLONE (profile.id), not by the tab:
+        // every tab of this clone lands in the same profile and therefore
+        // shares its session. Other clones get other profiles and stay isolated.
         val profileName = WebCloneStore.profileDataSuffix(profile.id)
         runCatching { WebViewCompat.setProfile(webView, profileName) }
 
@@ -352,6 +404,7 @@ class InAppWebTabController(
         }
 
         val session = TabSession(
+            tabId = tabId,
             profile = profile,
             webView = webView,
             cookieManager = cookieManager
@@ -386,7 +439,7 @@ class InAppWebTabController(
             ): WebResourceResponse? {
                 if (VpnKillSwitchMonitor.shouldBlockTraffic(session.requireVpn, vpnActive)) {
                     activity.runOnUiThread {
-                        if (activeProfileId == session.profile.id) {
+                        if (activeTabId == session.tabId) {
                             updateKillSwitchUi(autoReloadOnRecover = false)
                         }
                     }
@@ -402,7 +455,7 @@ class InAppWebTabController(
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 if (VpnKillSwitchMonitor.shouldBlockTraffic(session.requireVpn, vpnActive)) {
-                    if (activeProfileId == session.profile.id) {
+                    if (activeTabId == session.tabId) {
                         updateKillSwitchUi(autoReloadOnRecover = false)
                     }
                     return true
@@ -444,7 +497,7 @@ class InAppWebTabController(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (activeProfileId == session.profile.id && !url.isNullOrBlank()) {
+                if (activeTabId == session.tabId && !url.isNullOrBlank()) {
                     binding.tvInAppWebUrl.text = WebCloneStore.extractDomain(url)
                 }
                 if (view != null) {
@@ -461,7 +514,7 @@ class InAppWebTabController(
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (activeProfileId == session.profile.id) {
+                if (activeTabId == session.tabId) {
                     binding.inAppWebProgress.progress = newProgress
                     binding.inAppWebProgress.visibility =
                         if (newProgress in 1..99) View.VISIBLE else View.GONE
@@ -563,7 +616,7 @@ class InAppWebTabController(
         val container = tabBarRoot.findViewById<LinearLayout>(R.id.tabStripContainer)
         val btnAdd = tabBarRoot.findViewById<ImageButton>(R.id.btnTabAdd)
 
-        val isHomeActive = activeProfileId == null
+        val isHomeActive = activeTabId == null
         btnHome.setBackgroundResource(if (isHomeActive) R.drawable.bg_tab_active else R.drawable.bg_tab_inactive)
         btnHome.setTextColor(
             ContextCompat.getColor(
@@ -579,10 +632,10 @@ class InAppWebTabController(
             val itemView = inflater.inflate(R.layout.item_browser_tab, container, false)
             val tvTitle = itemView.findViewById<TextView>(R.id.tvTabTitle)
             val btnClose = itemView.findViewById<ImageButton>(R.id.btnCloseTab)
-            val isActive = id == activeProfileId
+            val isActive = id == activeTabId
 
             itemView.setBackgroundResource(if (isActive) R.drawable.bg_tab_active else R.drawable.bg_tab_inactive)
-            tvTitle.text = session.profile.name
+            tvTitle.text = tabDisplayTitle(session)
             tvTitle.setTextColor(
                 ContextCompat.getColor(
                     activity,
@@ -605,7 +658,9 @@ class InAppWebTabController(
             .setTitle(R.string.new_tab_picker_title)
             .setItems(items.toTypedArray()) { _, which ->
                 if (which < allWebs.size) {
-                    openProfileInTab(allWebs[which])
+                    // Always a NEW tab: it shares the picked clone's session,
+                    // so an already-logged-in site stays logged in.
+                    openNewTabForProfile(allWebs[which])
                 } else {
                     activity.showCreateWebCloneDialog()
                 }

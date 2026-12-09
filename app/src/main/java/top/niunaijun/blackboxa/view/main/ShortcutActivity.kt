@@ -1,5 +1,7 @@
 package top.niunaijun.blackboxa.view.main
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.Bundle
 import android.widget.ImageView
 import android.widget.TextView
@@ -82,6 +84,15 @@ class ShortcutActivity : AppCompatActivity() {
             finishAndTransition()
             return
         }
+        // The floating switcher routes through here: if this clone is already
+        // running, bring its existing task to the front instead of launching
+        // it again. core.launchApk() would otherwise start a second instance
+        // of the clone's launcher activity on top of the running one.
+        if (bringLiveCloneToFront(pkg, userId)) {
+            finishAndTransition()
+            return
+        }
+
         setContentView(R.layout.activity_shortcut_launch)
 
         val ivIcon = findViewById<ImageView>(R.id.ivShortcutIcon)
@@ -150,6 +161,25 @@ class ShortcutActivity : AppCompatActivity() {
 
             finishAndTransition()
         }
+    }
+
+    /**
+     * Returns true when the clone already has a live task and that task was
+     * brought to the front, so the caller must NOT launch it again.
+     * Returns false when there is no live task (or the lookup failed) and
+     * the normal fresh launch should proceed.
+     */
+    private fun bringLiveCloneToFront(pkg: String, userId: Int): Boolean {
+        val liveTaskId = runCatching {
+            BlackBoxCore.getBActivityManager().findLiveTaskId(pkg, userId)
+        }.getOrDefault(-1)
+        if (liveTaskId <= 0) return false
+        return runCatching {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return false
+            am.moveTaskToFront(liveTaskId, 0)
+            true
+        }.getOrDefault(false)
     }
 
     @Suppress("DEPRECATION")
