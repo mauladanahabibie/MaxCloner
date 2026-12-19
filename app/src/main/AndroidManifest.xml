@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- libv2ray AAR declares minSdk 24; Xray is only used on API 24+ paths,
+         rest of the app still supports 21. -->
+    <uses-sdk tools:overrideLibrary="go.libv2ray.gojni" />
+
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -14,6 +18,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".app.App"
@@ -87,6 +92,19 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".view.vpn.XrayVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".view.vpn.KeepSlotAliveService"
+            android:exported="false" />
 
         <!-- 20 isolated WebView clone processes (:web0..:web19) for multi-account website logins -->
         <activity android:name=".view.web.WebCloneActivity$W0" android:exported="false" android:launchMode="singleTask" android:process=":web0" android:taskAffinity="com.maxcloner.app.web.w0" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />

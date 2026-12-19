@@ -80,6 +80,27 @@
             android:summary="@string/wireguard_summary"
             android:title="@string/wireguard_title" />
 
+        <Preference
+            android:key="xray_pref"
+            android:summary="@string/xray_summary"
+            android:title="@string/xray_title" />
+
+        <Preference
+            android:key="free_config_pref"
+            android:summary="@string/free_config_summary"
+            android:title="@string/free_config_title" />
+
+        <Preference
+            android:key="connection_panel_pref"
+            android:summary="@string/connection_panel_summary"
+            android:title="@string/connection_panel_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="keep_slot_alive"
+            app:summary="@string/keep_alive_summary"
+            app:title="@string/keep_alive_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/category_virtual_env">

@@ -30,3 +30,6 @@ keystore.properties
 *.jks
 *.keystore
 KEYSTORE-PASSWORD.txt
+
+# Xray core AAR downloaded at build time
+app/libs/libv2ray.aar

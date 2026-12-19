@@ -19,12 +19,16 @@ import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.ContextUtil.openShortcutPermissionSettings
 import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.PrivacyLockManager
+import top.niunaijun.blackboxa.util.TunnelCoordinator
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.WireGuardConfigStore
+import top.niunaijun.blackboxa.util.XrayUiHelper
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
+import top.niunaijun.blackboxa.view.vpn.KeepSlotAliveService
 import top.niunaijun.blackboxa.view.vpn.WireGuardVpnService
+import top.niunaijun.blackboxa.view.vpn.XrayVpnService
 
 class SettingFragment : PreferenceFragmentCompat() {
 
@@ -37,8 +41,19 @@ class SettingFragment : PreferenceFragmentCompat() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val ctx = context ?: return@registerForActivityResult
             if (result.resultCode == android.app.Activity.RESULT_OK) {
+                TunnelCoordinator.stopOthersForWireGuard(ctx)
                 WireGuardVpnService.start(ctx)
                 toast(R.string.wireguard_engine_pending)
+            }
+        }
+
+    private val xrayConsentLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val ctx = context ?: return@registerForActivityResult
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                TunnelCoordinator.stopOthersForXray(ctx)
+                XrayVpnService.start(ctx)
+                toast(R.string.xray_starting)
             }
         }
 
@@ -111,6 +126,7 @@ class SettingFragment : PreferenceFragmentCompat() {
                 if (consent != null) {
                     wireGuardConsentLauncher.launch(consent)
                 } else {
+                    TunnelCoordinator.stopOthersForWireGuard(ctx)
                     WireGuardVpnService.start(ctx)
                     toast(R.string.wireguard_engine_pending)
                 }
@@ -169,6 +185,33 @@ class SettingFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("wireguard_pref")?.setOnPreferenceClickListener {
             showWireGuardDialog()
             true
+        }
+
+        findPreference<Preference>("xray_pref")?.setOnPreferenceClickListener {
+            activity?.let { act ->
+                XrayUiHelper.showXrayDialog(act) { consent ->
+                    xrayConsentLauncher.launch(consent)
+                }
+            }
+            true
+        }
+
+        findPreference<Preference>("free_config_pref")?.setOnPreferenceClickListener {
+            activity?.let { XrayUiHelper.showFreeConfigDialog(it) }
+            true
+        }
+
+        findPreference<Preference>("connection_panel_pref")?.setOnPreferenceClickListener {
+            activity?.let { XrayUiHelper.showConnectionPanel(it) }
+            true
+        }
+
+        findPreference<SwitchPreferenceCompat>("keep_slot_alive")?.apply {
+            isChecked = KeepSlotAliveService.isEnabled(requireContext())
+            setOnPreferenceChangeListener { _, newValue ->
+                KeepSlotAliveService.setEnabled(requireContext(), newValue == true)
+                true
+            }
         }
 
         findPreference<Preference>("network_ip_vpn_pref")?.setOnPreferenceClickListener {

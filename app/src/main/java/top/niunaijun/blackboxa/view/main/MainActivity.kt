@@ -43,6 +43,7 @@ import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.PrivacyLockManager
 import top.niunaijun.blackboxa.util.RecentClonesStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.UpdateChecker
 import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
 import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
@@ -120,6 +121,7 @@ class MainActivity : LoadingActivity() {
             }
 
             runCatching { BlackBoxCore.get().onAfterMainActivityOnCreate(this) }
+            UpdateChecker.maybeCheck(this)
         } catch (e: Exception) {
             Log.e(TAG, "Critical error in onCreate: ${e.message}")
             showErrorDialog("Failed to initialize app: ${e.message}")

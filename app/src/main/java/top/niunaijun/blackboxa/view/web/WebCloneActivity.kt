@@ -62,6 +62,7 @@ import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.CloneProxyConfig
 import top.niunaijun.blackboxa.util.NetworkIpChecker
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.SlotEmailStore
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.VpnAppIntegration
 import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
@@ -606,6 +607,7 @@ open class WebCloneActivity : BaseActivity() {
                     if (desktopMode) {
                         injectDesktopViewport(view)
                     }
+                    autofillSlotEmail(view, url)
                 }
                 // Commit login cookies to disk immediately so sessions never auto-logout.
                 flushCookiesSafely()
@@ -855,6 +857,11 @@ open class WebCloneActivity : BaseActivity() {
                 .show()
         }
 
+        toolsBinding.btnWebToolSlotEmail.setOnClickListener {
+            dialog.dismiss()
+            showSlotEmailDialog(current)
+        }
+
         toolsBinding.btnWebToolDetails.setOnClickListener {
             dialog.dismiss()
             val info = AppInfo(
@@ -870,6 +877,44 @@ open class WebCloneActivity : BaseActivity() {
         }
 
         dialog.show()
+    }
+
+    /** Fill-only email autofill on Muse login pages. Never touches passwords. */
+    private fun autofillSlotEmail(view: WebView, url: String?) {
+        val prof = profile ?: return
+        val host = url?.let { runCatching { Uri.parse(it).host }.getOrNull() } ?: return
+        if (!host.contains("muse.ai") && !host.contains("anthropic.com")) return
+        val email = SlotEmailStore.emailFor(this, prof.id)
+        if (email.isBlank()) return
+        // Login form may render after page finish (SPA), retry a few times.
+        val script = SlotEmailStore.autofillScript(email)
+        view.evaluateJavascript(script, null)
+        view.postDelayed({ runCatching { view.evaluateJavascript(script, null) } }, 1500L)
+        view.postDelayed({ runCatching { view.evaluateJavascript(script, null) } }, 3500L)
+    }
+
+    private fun showSlotEmailDialog(current: WebCloneProfile) {
+        val input = android.widget.EditText(this).apply {
+            hint = "email@contoh.com"
+            inputType = android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setText(SlotEmailStore.emailFor(this@WebCloneActivity, current.id))
+        }
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.slot_email_title)
+            .setView(container)
+            .setPositiveButton(R.string.done) { _, _ ->
+                SlotEmailStore.setEmail(this, current.id, input.text.toString())
+                Toast.makeText(this, R.string.slot_email_saved, Toast.LENGTH_SHORT).show()
+                autofillSlotEmail(binding.webView, binding.webView.url)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun applyUserAgent(webView: WebView, desktop: Boolean) {

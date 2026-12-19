@@ -77,6 +77,22 @@ android {
     }
 }
 
+// Xray core (AndroidLibXrayLite) ships as a release AAR, not on Maven.
+// Download it at build time so the 60 MB binary stays out of git.
+tasks.register('downloadLibv2ray') {
+    def aar = file('libs/libv2ray.aar')
+    outputs.file(aar)
+    onlyIf { !aar.exists() }
+    doLast {
+        aar.parentFile.mkdirs()
+        def url = 'https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar'
+        new URL(url).withInputStream { input ->
+            aar.withOutputStream { out -> out << input }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn('downloadLibv2ray') }
+
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
     implementation project(':Bcore')
