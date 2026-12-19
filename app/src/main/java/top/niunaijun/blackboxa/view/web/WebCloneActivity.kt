@@ -3,6 +3,9 @@ package top.niunaijun.blackboxa.view.web
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.Dialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,6 +35,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -49,8 +53,11 @@ import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.ActivityWebCloneBinding
 import top.niunaijun.blackboxa.databinding.DialogWebToolsBinding
 import top.niunaijun.blackboxa.util.ActiveTabsStore
+import top.niunaijun.blackboxa.util.ApprovalDetector
+import top.niunaijun.blackboxa.util.ApprovalStore
 import top.niunaijun.blackboxa.util.BrowserTabBarHelper
 import top.niunaijun.blackboxa.util.CloneDetailsInspector
+import top.niunaijun.blackboxa.util.DetectedApproval
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.CloneProxyConfig
 import top.niunaijun.blackboxa.util.NetworkIpChecker
@@ -98,6 +105,15 @@ open class WebCloneActivity : BaseActivity() {
     private var vpnCurrentlyActive: Boolean = false
     private var wasBlockedByKillSwitch: Boolean = false
     private var unregisterVpnListener: (() -> Unit)? = null
+    private var pendingApproval: DetectedApproval? = null
+    private val handledApprovalIds = mutableSetOf<String>()
+    private val approvalHandler = Handler(Looper.getMainLooper())
+    private val approvalRunnable = object : Runnable {
+        override fun run() {
+            pollApprovalCard()
+            approvalHandler.postDelayed(this, APPROVAL_POLL_MS)
+        }
+    }
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -140,6 +156,7 @@ open class WebCloneActivity : BaseActivity() {
         initTopBar(loaded)
         refreshTabBar(loaded)
         initKillSwitchOverlay()
+        initApprovalPanel()
         initWebView(loaded)
         setupBackNavigation()
 
@@ -161,6 +178,8 @@ open class WebCloneActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        approvalHandler.removeCallbacks(approvalRunnable)
+        approvalHandler.postDelayed(approvalRunnable, 800L)
         profile?.let {
             refreshVpnKillSwitchState(it)
             refreshTabBar(it)
@@ -198,6 +217,7 @@ open class WebCloneActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        approvalHandler.removeCallbacks(approvalRunnable)
         super.onPause()
         flushCookiesSafely()
     }
@@ -208,6 +228,7 @@ open class WebCloneActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        approvalHandler.removeCallbacks(approvalRunnable)
         autoRefreshHandler.removeCallbacks(autoRefreshRunnable)
         unregisterVpnListener?.invoke()
         unregisterVpnListener = null
@@ -263,6 +284,121 @@ open class WebCloneActivity : BaseActivity() {
                     loadUrlWithMode(targetUrl)
                 }
             }
+        }
+    }
+
+
+    private fun initApprovalPanel() {
+        binding.btnApprovalApprove.setOnClickListener {
+            pendingApproval?.let { actOnApproval(it, approve = true) }
+        }
+        binding.btnApprovalDeny.setOnClickListener {
+            pendingApproval?.let { actOnApproval(it, approve = false) }
+        }
+    }
+
+    private fun isMuseHost(): Boolean {
+        val host = runCatching { Uri.parse(binding.webView.url ?: "").host }.getOrNull()
+            ?: return false
+        return host == "muse.ai" || host.endsWith(".muse.ai")
+    }
+
+    private fun pollApprovalCard() {
+        if (isFinishing || isDestroyed) return
+        if (!ApprovalStore.isPanelEnabled(this)) {
+            hideApprovalPanel()
+            return
+        }
+        if (!isMuseHost()) return
+        binding.webView.evaluateJavascript(ApprovalDetector.detectScript()) { raw ->
+            if (isFinishing || isDestroyed) return@evaluateJavascript
+            val detected = ApprovalDetector.parse(raw)
+            if (detected == null) {
+                if (pendingApproval != null) hideApprovalPanel()
+                return@evaluateJavascript
+            }
+            if (detected.id in handledApprovalIds) return@evaluateJavascript
+            if (ApprovalStore.shouldAutoApprove(this, detected.type)) {
+                handledApprovalIds.add(detected.id)
+                clickApproval(detected, approve = true)
+                Toast.makeText(
+                    this,
+                    getString(
+                        R.string.approval_auto_approved,
+                        detected.type.id,
+                        profile?.name ?: ""
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+                hideApprovalPanel()
+                return@evaluateJavascript
+            }
+            if (pendingApproval?.id != detected.id) {
+                pendingApproval = detected
+                showApprovalPanel(detected)
+                notifyApproval(detected)
+            }
+        }
+    }
+
+    private fun showApprovalPanel(detected: DetectedApproval) {
+        binding.tvApprovalTitle.text =
+            getString(R.string.approval_card_title, detected.type.id)
+        binding.tvApprovalBody.text = detected.body
+        binding.approvalPanel.visibility = View.VISIBLE
+    }
+
+    private fun hideApprovalPanel() {
+        pendingApproval = null
+        binding.approvalPanel.visibility = View.GONE
+    }
+
+    private fun actOnApproval(detected: DetectedApproval, approve: Boolean) {
+        handledApprovalIds.add(detected.id)
+        clickApproval(detected, approve)
+        hideApprovalPanel()
+    }
+
+    private fun clickApproval(detected: DetectedApproval, approve: Boolean) {
+        binding.webView.evaluateJavascript(
+            ApprovalDetector.clickScript(detected.id, approve), null
+        )
+    }
+
+    private fun notifyApproval(detected: DetectedApproval) {
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                nm.getNotificationChannel(APPROVAL_CHANNEL_ID) == null
+            ) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        APPROVAL_CHANNEL_ID,
+                        getString(R.string.approval_channel_name),
+                        NotificationManager.IMPORTANCE_HIGH
+                    )
+                )
+            }
+            val intent = Intent(this, this::class.java).apply {
+                profile?.let { putExtra(EXTRA_PROFILE_ID, it.id) }
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            val pending = PendingIntent.getActivity(
+                this, detected.id.hashCode(), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, APPROVAL_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_vpn_key)
+                .setContentTitle(
+                    getString(R.string.approval_notification_title, profile?.name ?: "")
+                )
+                .setContentText(detected.title)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detected.body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .build()
+            nm.notify(detected.id.hashCode(), notification)
         }
     }
 
@@ -790,6 +926,8 @@ open class WebCloneActivity : BaseActivity() {
 
     companion object {
         private const val TAG = "WebCloneActivity"
+        private const val APPROVAL_POLL_MS = 3000L
+        private const val APPROVAL_CHANNEL_ID = "maxcloner_approval"
         const val EXTRA_PROFILE_ID = "web_profile_id"
         private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

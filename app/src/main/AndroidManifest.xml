@@ -79,6 +79,15 @@
             android:name=".view.bubble.FloatingBubbleService"
             android:exported="false" />
 
+        <service
+            android:name=".view.vpn.WireGuardVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <!-- 20 isolated WebView clone processes (:web0..:web19) for multi-account website logins -->
         <activity android:name=".view.web.WebCloneActivity$W0" android:exported="false" android:launchMode="singleTask" android:process=":web0" android:taskAffinity="com.maxcloner.app.web.w0" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />
         <activity android:name=".view.web.WebCloneActivity$W1" android:exported="false" android:launchMode="singleTask" android:process=":web1" android:taskAffinity="com.maxcloner.app.web.w1" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout" />

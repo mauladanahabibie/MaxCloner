@@ -11,15 +11,20 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import top.niunaijun.blackboxa.util.ApprovalUiHelper
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.ContextUtil.openShortcutPermissionSettings
 import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.PrivacyLockManager
 import top.niunaijun.blackboxa.util.UiPreferencesStore
+import top.niunaijun.blackboxa.util.WireGuardConfigStore
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.bubble.FloatingBubbleService
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
+import top.niunaijun.blackboxa.view.vpn.WireGuardVpnService
 
 class SettingFragment : PreferenceFragmentCompat() {
 
@@ -27,6 +32,92 @@ class SettingFragment : PreferenceFragmentCompat() {
 
     private val vpnPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+
+    private val wireGuardConsentLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val ctx = context ?: return@registerForActivityResult
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                WireGuardVpnService.start(ctx)
+                toast(R.string.wireguard_engine_pending)
+            }
+        }
+
+    private val wireGuardImportLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val ctx = context ?: return@registerForActivityResult
+            if (uri == null) return@registerForActivityResult
+            Thread {
+                val outcome = runCatching {
+                    val raw = ctx.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.use { it.readText() }
+                        ?: throw IllegalArgumentException("File tidak bisa dibaca")
+                    WireGuardConfigStore.import(ctx, displayName(uri), raw)
+                }
+                activity?.runOnUiThread {
+                    outcome.onSuccess { toast(getString(R.string.wireguard_imported, it.name)) }
+                        .onFailure {
+                            toast(
+                                getString(
+                                    R.string.wireguard_import_failed,
+                                    it.message ?: "unknown"
+                                )
+                            )
+                        }
+                    refreshWireGuardSummary()
+                }
+            }.start()
+        }
+
+    private fun displayName(uri: Uri): String {
+        val ctx = context ?: return "WireGuard"
+        runCatching {
+            ctx.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { return it }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "WireGuard"
+    }
+
+    private fun refreshWireGuardSummary() {
+        val ctx = context ?: return
+        val pref = findPreference<Preference>("wireguard_pref") ?: return
+        val current = WireGuardConfigStore.current(ctx)
+        pref.summary = current?.summary() ?: getString(R.string.wireguard_summary)
+    }
+
+    private fun showWireGuardDialog() {
+        val ctx = requireContext()
+        val current = WireGuardConfigStore.current(ctx)
+        val message = buildString {
+            append(current?.summary() ?: getString(R.string.wireguard_none))
+            append("\n\n")
+            append(getString(R.string.wireguard_engine_pending))
+            append("\n\n")
+            append(getString(R.string.wireguard_single_tunnel_note))
+        }
+        val builder = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.wireguard_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.wireguard_import) { _, _ ->
+                wireGuardImportLauncher.launch(arrayOf("*/*"))
+            }
+            .setNegativeButton(R.string.cancel, null)
+        if (current != null) {
+            builder.setNeutralButton(R.string.wireguard_start) { _, _ ->
+                val consent = VpnService.prepare(ctx)
+                if (consent != null) {
+                    wireGuardConsentLauncher.launch(consent)
+                } else {
+                    WireGuardVpnService.start(ctx)
+                    toast(R.string.wireguard_engine_pending)
+                }
+            }
+        }
+        builder.show()
+    }
 
     private val overlayPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -68,6 +159,17 @@ class SettingFragment : PreferenceFragmentCompat() {
         initThemePreference()
         initBackupAndRestore()
         initGms()
+
+        findPreference<Preference>("approval_settings_pref")?.setOnPreferenceClickListener {
+            ApprovalUiHelper.showApprovalSettings(requireContext())
+            true
+        }
+
+        refreshWireGuardSummary()
+        findPreference<Preference>("wireguard_pref")?.setOnPreferenceClickListener {
+            showWireGuardDialog()
+            true
+        }
 
         findPreference<Preference>("network_ip_vpn_pref")?.setOnPreferenceClickListener {
             NetworkUiHelper.showGlobalIpAndVpnDialog(requireContext())

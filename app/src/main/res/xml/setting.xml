@@ -68,6 +68,20 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/category_approval_vpn">
+
+        <Preference
+            android:key="approval_settings_pref"
+            android:summary="@string/approval_settings_summary"
+            android:title="@string/approval_settings_title" />
+
+        <Preference
+            android:key="wireguard_pref"
+            android:summary="@string/wireguard_summary"
+            android:title="@string/wireguard_title" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/category_virtual_env">
 
         <Preference
