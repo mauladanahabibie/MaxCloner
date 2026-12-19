@@ -9,6 +9,13 @@ import android.net.VpnService
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.Gravity
+import android.view.ViewGroup
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.view.vpn.XrayVpnService
@@ -19,69 +26,161 @@ object XrayUiHelper {
     fun showXrayDialog(activity: Activity, requestVpnConsent: (Intent) -> Unit) {
         val ctx = activity
         val current = XrayConfigStore.current(ctx)
-        val status = when {
-            XrayVpnService.isRunning -> ctx.getString(R.string.xray_status_running)
-            XrayVpnService.lastError != null -> {
-                val err = XrayVpnService.lastError!!
-                val summary = when {
-                    err.contains("config", true) || err.contains("parse", true) ->
-                        ctx.getString(R.string.xray_error_config)
-                    err.contains("dial", true) || err.contains("connect", true) ||
-                        err.contains("timeout", true) ->
-                        ctx.getString(R.string.xray_error_connect)
-                    else -> ctx.getString(R.string.xray_error_generic)
-                }
-                // Full detail: truncating hid the root cause twice.
-                val detail = err.replace(Regex("\\s+"), " ").take(2000)
-                ctx.getString(R.string.xray_status_error, summary) +
-                    "\n" + ctx.getString(R.string.xray_error_detail, detail)
-            }
-            else -> ctx.getString(R.string.xray_status_stopped)
-        }
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
         val appVersion = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
         }.getOrNull() ?: "?"
-        val message = buildString {
-            append("MaxCloner v").append(appVersion).append("\n\n")
-            append(current?.summary() ?: ctx.getString(R.string.xray_none))
-            append("\n\n").append(status)
-            append("\n\n").append(ctx.getString(R.string.wireguard_single_tunnel_note))
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
         }
-        val builder = MaterialAlertDialogBuilder(ctx)
+
+        // Big on/off switch at the top — this IS the Start/Stop control.
+        val switchRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val switchLabel = TextView(ctx).apply {
+            textSize = 18f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val spinner = CircularProgressIndicator(ctx).apply {
+            isIndeterminate = true
+            visibility = android.view.View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) }
+        }
+        val vpnSwitch = MaterialSwitch(ctx).apply {
+            isChecked = XrayVpnService.isRunning
+            isEnabled = current != null
+        }
+        switchRow.addView(switchLabel); switchRow.addView(spinner); switchRow.addView(vpnSwitch)
+        container.addView(switchRow)
+
+        // Protocol chips: auto-detected from imported config; tapping one
+        // opens import with that protocol as the hint.
+        val chips = ChipGroup(ctx).apply {
+            isSingleSelection = true
+            setPadding(0, dp(12), 0, 0)
+        }
+        listOf("VLESS", "VMess").forEach { proto ->
+            val chip = Chip(ctx).apply {
+                text = proto
+                isCheckable = true
+                isChecked = current?.protocol.equals(proto, ignoreCase = true)
+                setOnClickListener { showImportDialog(activity, "", proto) }
+            }
+            chips.addView(chip)
+        }
+        container.addView(chips)
+
+        val summaryText = TextView(ctx).apply {
+            textSize = 14f
+            setPadding(0, dp(12), 0, 0)
+            text = if (current != null) current.summary()
+                   else ctx.getString(R.string.xray_none_hint)
+        }
+        container.addView(summaryText)
+
+        val statusText = TextView(ctx).apply {
+            textSize = 13f
+            alpha = 0.8f
+            setPadding(0, dp(8), 0, 0)
+            setTextIsSelectable(true)
+        }
+        container.addView(statusText)
+
+        val noteText = TextView(ctx).apply {
+            textSize = 12f
+            alpha = 0.65f
+            setPadding(0, dp(12), 0, dp(4))
+            text = ctx.getString(R.string.wireguard_single_tunnel_note) +
+                "\nMaxCloner v" + appVersion
+        }
+        container.addView(noteText)
+
+        var refreshing = false
+        fun refresh() {
+            refreshing = true
+            vpnSwitch.isChecked = XrayVpnService.isRunning
+            refreshing = false
+            switchLabel.text = ctx.getString(
+                if (XrayVpnService.isRunning) R.string.xray_switch_on
+                else R.string.xray_switch_off
+            )
+            val err = XrayVpnService.lastError
+            statusText.text = when {
+                XrayVpnService.isRunning -> ctx.getString(R.string.xray_status_running)
+                err != null -> {
+                    val summary = when {
+                        err.contains("config", true) || err.contains("parse", true) ->
+                            ctx.getString(R.string.xray_error_config)
+                        err.contains("dial", true) || err.contains("connect", true) ||
+                            err.contains("timeout", true) ->
+                            ctx.getString(R.string.xray_error_connect)
+                        else -> ctx.getString(R.string.xray_error_generic)
+                    }
+                    ctx.getString(R.string.xray_status_error, summary) + "\n" +
+                        ctx.getString(
+                            R.string.xray_error_detail,
+                            err.replace(Regex("\\s+"), " ").take(2000)
+                        )
+                }
+                current == null -> ctx.getString(R.string.xray_import_first)
+                else -> ctx.getString(R.string.xray_status_stopped)
+            }
+        }
+        refresh()
+
+        vpnSwitch.setOnCheckedChangeListener { _, on ->
+            if (refreshing) return@setOnCheckedChangeListener
+            if (on) {
+                spinner.visibility = android.view.View.VISIBLE
+                vpnSwitch.isEnabled = false
+                switchLabel.text = ctx.getString(R.string.xray_switch_starting)
+                TunnelCoordinator.stopOthersForXray(ctx)
+                val consent = VpnService.prepare(ctx)
+                if (consent != null) {
+                    requestVpnConsent(consent)
+                } else {
+                    XrayVpnService.start(ctx)
+                }
+                // Poll briefly so the switch settles to the real state.
+                Thread {
+                    repeat(20) {
+                        Thread.sleep(500)
+                        if (XrayVpnService.isRunning || XrayVpnService.lastError != null) {
+                            return@repeat
+                        }
+                    }
+                    activity.runOnUiThread {
+                        spinner.visibility = android.view.View.GONE
+                        vpnSwitch.isEnabled = current != null
+                        refresh()
+                    }
+                }.start()
+            } else {
+                XrayVpnService.stop(ctx)
+                toast(ctx, R.string.xray_stopped)
+                refresh()
+            }
+        }
+
+        MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.xray_title)
-            .setMessage(message)
+            .setView(container)
             .setPositiveButton(R.string.xray_import_paste) { _, _ ->
                 showImportDialog(activity)
             }
-            .setNegativeButton(R.string.cancel, null)
-        if (current != null) {
-            if (XrayVpnService.isRunning) {
-                builder.setNeutralButton(R.string.wireguard_stop) { _, _ ->
-                    XrayVpnService.stop(ctx)
-                    toast(ctx, R.string.xray_stopped)
-                }
-            } else {
-                builder.setNeutralButton(R.string.wireguard_start) { _, _ ->
-                    TunnelCoordinator.stopOthersForXray(ctx)
-                    val consent = VpnService.prepare(ctx)
-                    if (consent != null) {
-                        requestVpnConsent(consent)
-                    } else {
-                        XrayVpnService.start(ctx)
-                        toast(ctx, R.string.xray_starting)
-                    }
-                }
-            }
-        }
-        val dialog = builder.show()
-        // Long-press to copy the full error detail.
-        dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
+            .setNegativeButton(R.string.done, null)
+            .show()
     }
 
-    fun showImportDialog(activity: Activity, prefill: String = "") {
+    fun showImportDialog(activity: Activity, prefill: String = "", protocolHint: String? = null) {
         val ctx = activity
         val input = EditText(ctx).apply {
-            hint = "vless://... atau vmess://..."
+            hint = if (protocolHint != null) protocolHint.lowercase() + "://..." else "vless://... atau vmess://..."
             setText(prefill)
             minLines = 3
         }

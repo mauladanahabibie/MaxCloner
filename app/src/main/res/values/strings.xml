@@ -395,8 +395,8 @@
     <string name="notif_test">Kirim notifikasi tes</string>
     <string name="notif_test_title">Tes MaxCloner</string>
     <string name="notif_test_text">Kalau ini muncul, izin notifikasi MaxCloner beres.</string>
-    <string name="wireguard_title">WireGuard</string>
-    <string name="wireguard_summary">VPN dari file .conf</string>
+    <string name="wireguard_title">WireGuard (belum bisa routing)</string>
+    <string name="wireguard_summary">Dari file .conf, belum bisa routing. Buat VPN pakai VLESS/VMess.</string>
     <string name="wireguard_import">Import .conf file</string>
     <string name="wireguard_start">Start VPN</string>
     <string name="wireguard_stop">Stop VPN</string>
@@ -410,6 +410,11 @@
     <string name="wireguard_channel_name">WireGuard VPN</string>
     <string name="wireguard_single_tunnel_note">VPN ini cuma buat MaxCloner. Aplikasi lain nggak ikut.</string>
     <!-- Phase 2: Xray, free config, connection panel, keep-alive, updates -->
+    <string name="xray_switch_on">VPN Hidup</string>
+    <string name="xray_switch_off">VPN Mati</string>
+    <string name="xray_switch_starting">Menyalakan VPN...</string>
+    <string name="xray_none_hint">Belum ada config. Tap VLESS atau VMess di atas, atau Import link di bawah.</string>
+    <string name="xray_import_first">Import config dulu, baru switch-nya bisa dinyalakan.</string>
     <string name="xray_title">VPN (VLESS/VMess)</string>
     <string name="xray_summary">VPN cuma buat MaxCloner, aplikasi lain aman</string>
     <string name="xray_none">No Xray config imported yet.</string>
