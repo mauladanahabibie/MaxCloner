@@ -21,7 +21,7 @@ import java.io.File
 /**
  * Xray (VLESS/VMess) VPN via AndroidLibXrayLite native TUN inbound.
  * TUN fd from VpnService is handed to the core via startLoop(config, tunFd);
- * config uses protocol "tun" with autoOutboundsInterface to avoid loops.
+ * config uses minimal Android tun settings (name+mtu); desktop-only fields break inbound build.
  */
 class XrayVpnService : VpnService(), CoreCallbackHandler {
 
@@ -82,7 +82,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             // Per-app VPN: only MaxCloner itself (including its web slot
             // processes, same package) goes through the TUN. Other apps
             // keep their normal connection. The core binds its outbounds
-            // to the physical interface (autoOutboundsInterface) to avoid
+            // core outbound sockets are excluded by Android for the VPN owner;
             // a routing loop.
             try {
                 builder.addAllowedApplication(packageName)

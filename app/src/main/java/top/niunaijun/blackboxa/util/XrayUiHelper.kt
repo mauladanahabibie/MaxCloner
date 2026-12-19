@@ -31,7 +31,8 @@ object XrayUiHelper {
                         ctx.getString(R.string.xray_error_connect)
                     else -> ctx.getString(R.string.xray_error_generic)
                 }
-                val detail = err.replace(Regex("\\s+"), " ").take(160)
+                // Full detail: truncating hid the root cause twice.
+                val detail = err.replace(Regex("\\s+"), " ").take(2000)
                 ctx.getString(R.string.xray_status_error, summary) +
                     "\n" + ctx.getString(R.string.xray_error_detail, detail)
             }

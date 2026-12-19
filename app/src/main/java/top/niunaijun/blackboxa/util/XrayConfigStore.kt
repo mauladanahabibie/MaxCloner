@@ -111,12 +111,22 @@ object XrayConfigStore {
                     JSONObject()
                         .put("tag", "tun-in")
                         .put("protocol", "tun")
+                        // Android: TUN fd comes from VpnService via
+                        // startLoop; gateway/dns/autoOutboundsInterface are
+                        // desktop-only and make the core fail to build the
+                        // inbound on Android. Keep settings minimal.
                         .put(
                             "settings", JSONObject()
+                                .put("name", "tun0")
                                 .put("mtu", 1500)
-                                .put("gateway", JSONArray().put("172.19.0.1/30"))
-                                .put("dns", JSONArray().put("1.1.1.1").put("8.8.8.8"))
-                                .put("autoOutboundsInterface", "auto")
+                        )
+                        .put(
+                            "sniffing", JSONObject()
+                                .put("enabled", true)
+                                .put(
+                                    "destOverride",
+                                    JSONArray().put("http").put("tls").put("quic")
+                                )
                         )
                 )
                 .put(
