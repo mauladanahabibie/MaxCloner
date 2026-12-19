@@ -93,6 +93,42 @@ tasks.register('downloadLibv2ray') {
 }
 tasks.named('preBuild').configure { dependsOn('downloadLibv2ray') }
 
+// hev-socks5-tunnel (tun2socks) native libs, extracted from the pinned
+// v2rayNG universal APK (sha256 verified) if not already present.
+tasks.register('downloadHevTunnel') {
+    def abis = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64']
+    def targets = abis.collect { file("src/main/jniLibs/$it/libhev-socks5-tunnel.so") }
+    outputs.files(targets)
+    onlyIf { targets.any { !it.exists() } }
+    doLast {
+        def apk = File.createTempFile('v2rayng', '.apk')
+        new URL('https://github.com/2dust/v2rayNG/releases/download/2.3.15/v2rayNG_2.3.15_universal.apk')
+            .withInputStream { input -> apk.withOutputStream { out -> out << input } }
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        apk.withInputStream { input ->
+            def buf = new byte[8192]
+            int n
+            while ((n = input.read(buf)) > 0) digest.update(buf, 0, n)
+        }
+        def sha = digest.digest().encodeHex().toString()
+        if (sha != '561df11add49967981e4393db30344fea6ee76b72fca052db9a8114fb0ba9d7d') {
+            throw new GradleException("v2rayNG APK sha256 mismatch: $sha")
+        }
+        def zip = new java.util.zip.ZipFile(apk)
+        abis.each { abi ->
+            def entry = zip.getEntry("lib/$abi/libhev-socks5-tunnel.so")
+            def target = file("src/main/jniLibs/$abi/libhev-socks5-tunnel.so")
+            target.parentFile.mkdirs()
+            zip.getInputStream(entry).withStream { input ->
+                target.withOutputStream { out -> out << input }
+            }
+        }
+        zip.close()
+        apk.delete()
+    }
+}
+tasks.named('preBuild').configure { dependsOn('downloadHevTunnel') }
+
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
     implementation project(':Bcore')

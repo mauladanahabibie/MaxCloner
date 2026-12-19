@@ -38,7 +38,11 @@ object XrayUiHelper {
             }
             else -> ctx.getString(R.string.xray_status_stopped)
         }
+        val appVersion = runCatching {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        }.getOrNull() ?: "?"
         val message = buildString {
+            append("MaxCloner v").append(appVersion).append("\n\n")
             append(current?.summary() ?: ctx.getString(R.string.xray_none))
             append("\n\n").append(status)
             append("\n\n").append(ctx.getString(R.string.wireguard_single_tunnel_note))
@@ -69,7 +73,9 @@ object XrayUiHelper {
                 }
             }
         }
-        builder.show()
+        val dialog = builder.show()
+        // Long-press to copy the full error detail.
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
     }
 
     fun showImportDialog(activity: Activity, prefill: String = "") {

@@ -13,15 +13,17 @@ import androidx.core.app.NotificationCompat
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
+import com.v2ray.ang.service.TProxyService
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.util.XrayConfigStore
 import top.niunaijun.blackboxa.view.setting.SettingActivity
 import java.io.File
 
 /**
- * Xray (VLESS/VMess) VPN via AndroidLibXrayLite native TUN inbound.
- * TUN fd from VpnService is handed to the core via startLoop(config, tunFd);
- * config uses minimal Android tun settings (name+mtu); desktop-only fields break inbound build.
+ * Xray (VLESS/VMess) VPN. AndroidLibXrayLite v26.11.9 core TUN inbound
+ * fails to build on Android, so: core runs SOCKS-only (startLoop fd=0)
+ * and hev-socks5-tunnel forwards the VpnService TUN fd to that SOCKS
+ * inbound — the v2rayNG pattern.
  */
 class XrayVpnService : VpnService(), CoreCallbackHandler {
 
@@ -75,10 +77,50 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 .setSession("MaxCloner Xray")
                 .setMtu(1500)
                 .addAddress("172.19.0.2", 30)
-                .addRoute("0.0.0.0", 0)
-                .addRoute("::", 0)
                 .addDnsServer("1.1.1.1")
                 .addDnsServer("8.8.8.8")
+            // Per-app VPN includes MaxCloner itself, so the core's own
+            // outbound to the proxy server would loop back into the TUN.
+            // Exclude the server IP(s) from TUN routes (split CIDRs).
+            val serverIps = runCatching {
+                java.net.InetAddress.getAllByName(profile.address)
+                    .filterIsInstance<java.net.Inet4Address>()
+                    .map { it.address }
+            }.getOrDefault(emptyList())
+            if (serverIps.isEmpty()) {
+                builder.addRoute("0.0.0.0", 0)
+            } else {
+                var ranges = listOf(0L to 0xFFFFFFFFL)
+                for (ip in serverIps) {
+                    val v = ip.fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xFF) }
+                    ranges = ranges.flatMap { (lo, hi) ->
+                        when {
+                            v < lo || v > hi -> listOf(lo to hi)
+                            lo == hi -> emptyList()
+                            v == lo -> listOf(lo + 1 to hi)
+                            v == hi -> listOf(lo to hi - 1)
+                            else -> listOf(lo to v - 1, v + 1 to hi)
+                        }
+                    }
+                }
+                for ((lo, hi) in ranges) {
+                    var start = lo
+                    while (start <= hi) {
+                        var size = 32
+                        while (size > 0) {
+                            val block = 1L shl (32 - (size - 1))
+                            if (start % block != 0L || start + block - 1 > hi) break
+                            size--
+                        }
+                        val addr = (24 downTo 0 step 8).joinToString(".") {
+                            ((start shr it) and 0xFF).toString()
+                        }
+                        builder.addRoute(addr, size)
+                        start += 1L shl (32 - size)
+                    }
+                }
+            }
+            builder.addRoute("::", 0)
             // Per-app VPN: only MaxCloner itself (including its web slot
             // processes, same package) goes through the TUN. Other apps
             // keep their normal connection. The core binds its outbounds
@@ -97,7 +139,9 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             Libv2ray.initCoreEnv(assetDir.absolutePath, "")
             val core = Libv2ray.newCoreController(this)
             controller = core
-            core.startLoop(XrayConfigStore.buildCoreConfig(this), tun.fd)
+            // fd=0: no core TUN inbound (broken on Android in this AAR).
+            core.startLoop(XrayConfigStore.buildCoreConfig(this), 0)
+            TProxyService.start(this, tun.fd, XrayConfigStore.SOCKS_PORT)
             isRunning = true
             lastError = null
             Log.i(TAG, "Xray started: ${profile.name}, core ${Libv2ray.checkVersionX()}")
@@ -111,6 +155,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun stopTunnel() {
+        runCatching { TProxyService.stop() }
         runCatching { controller?.stopLoop() }
         controller = null
         runCatching { tunInterface?.close() }
@@ -160,6 +205,10 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         @Volatile
         var lastError: String? = null
             private set
+
+        fun clearLastError() {
+            lastError = null
+        }
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

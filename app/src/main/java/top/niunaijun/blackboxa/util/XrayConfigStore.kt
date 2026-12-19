@@ -98,7 +98,13 @@ object XrayConfigStore {
         return profile to j
     }
 
-    /** Full Xray JSON config with native TUN inbound + local SOCKS inbound. */
+    /**
+     * Full Xray JSON config. SOCKS inbound only: the core TUN inbound
+     * fails to build on Android in AndroidLibXrayLite v26.11.9 (both
+     * desktop-field and minimal settings), so the VpnService TUN fd is
+     * forwarded to this SOCKS inbound by hev-socks5-tunnel (tun2socks),
+     * the same pattern v2rayNG uses.
+     */
     fun buildCoreConfig(context: Context): String {
         val link = SecureConfigStore.get(context, KEY_LINK)
             ?: throw IllegalStateException("Belum ada config Xray")
@@ -109,17 +115,11 @@ object XrayConfigStore {
             "inbounds", JSONArray()
                 .put(
                     JSONObject()
-                        .put("tag", "tun-in")
-                        .put("protocol", "tun")
-                        // Android: TUN fd comes from VpnService via
-                        // startLoop; gateway/dns/autoOutboundsInterface are
-                        // desktop-only and make the core fail to build the
-                        // inbound on Android. Keep settings minimal.
-                        .put(
-                            "settings", JSONObject()
-                                .put("name", "tun0")
-                                .put("mtu", 1500)
-                        )
+                        .put("tag", "socks-in")
+                        .put("listen", "127.0.0.1")
+                        .put("port", SOCKS_PORT)
+                        .put("protocol", "socks")
+                        .put("settings", JSONObject().put("udp", true))
                         .put(
                             "sniffing", JSONObject()
                                 .put("enabled", true)
@@ -128,14 +128,6 @@ object XrayConfigStore {
                                     JSONArray().put("http").put("tls").put("quic")
                                 )
                         )
-                )
-                .put(
-                    JSONObject()
-                        .put("tag", "socks-in")
-                        .put("listen", "127.0.0.1")
-                        .put("port", SOCKS_PORT)
-                        .put("protocol", "socks")
-                        .put("settings", JSONObject().put("udp", true))
                 )
         )
         root.put(
@@ -228,7 +220,15 @@ object XrayConfigStore {
                         .put("serverName", uri.getQueryParameter("sni") ?: host)
                         .put("publicKey", uri.getQueryParameter("pbk") ?: "")
                         .put("shortId", uri.getQueryParameter("sid") ?: "")
-                        .put("fingerprint", uri.getQueryParameter("fp") ?: "chrome")
+                        // fp=random (common in free configs) is not a
+                        // concrete uTLS fingerprint; map it to chrome.
+                        .put(
+                            "fingerprint",
+                            when (val fp = uri.getQueryParameter("fp")) {
+                                null, "", "random", "randomized" -> "chrome"
+                                else -> fp
+                            }
+                        )
                 )
             }
         }

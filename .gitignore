@@ -33,3 +33,6 @@ KEYSTORE-PASSWORD.txt
 
 # Xray core AAR downloaded at build time
 app/libs/libv2ray.aar
+
+# Downloaded at build time (downloadHevTunnel)
+app/src/main/jniLibs/*/libhev-socks5-tunnel.so

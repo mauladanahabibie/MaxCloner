@@ -56,3 +56,6 @@
 # The virtual engine leans on reflection and JNI everywhere; inlining or merging breaks it.
 -dontoptimize
 -dontobfuscate
+
+# hev-socks5-tunnel JNI registers on this exact class name
+-keep class com.v2ray.ang.service.TProxyService { *; }
