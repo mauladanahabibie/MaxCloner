@@ -37,6 +37,19 @@
         <item name="fontFamily">sans-serif</item>
         <item name="android:fontFamily">sans-serif</item>
 
+        <!-- Modern component shapes/typography (2026-12-18 UI refresh) -->
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.MaxCloner.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.MaxCloner.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.MaxCloner.Large</item>
+        <item name="materialButtonStyle">@style/Widget.MaxCloner.Button</item>
+        <item name="materialCardViewStyle">@style/Widget.MaxCloner.Card</item>
+        <item name="chipStyle">@style/Widget.MaxCloner.Chip</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.MaxCloner.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.MaxCloner.Title</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.MaxCloner.TitleMedium</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.MaxCloner.Body</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.MaxCloner.BodyMedium</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.MaxCloner.Label</item>
         <item name="materialAlertDialogTheme">@style/Zenith.AlertDialog</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.MaxCloner.BottomSheetDialog</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
@@ -46,7 +59,7 @@
         <item name="md_color_title">@color/mc_text_primary</item>
         <item name="md_color_content">@color/mc_text_secondary</item>
         <item name="md_color_button_text">@color/mc_primary</item>
-        <item name="md_corner_radius">20dp</item>
+        <item name="md_corner_radius">24dp</item>
     </style>
 
     <style name="ToolBarColorStyle" parent="ThemeOverlay.Material3.ActionBar">
@@ -102,7 +115,7 @@
 
     <style name="ShapeAppearance.MaxCloner.Dialog" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">20dp</item>
+        <item name="cornerSize">24dp</item>
     </style>
 
     <style name="Zenith.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
@@ -165,4 +178,62 @@
         <item name="android:textSize">20sp</item>
     </style>
 
+
+    <style name="ShapeAppearance.MaxCloner.Small" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
+    </style>
+    <style name="ShapeAppearance.MaxCloner.Medium" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">18dp</item>
+    </style>
+    <style name="ShapeAppearance.MaxCloner.Large" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="Widget.MaxCloner.Button" parent="Widget.Material3.Button">
+        <item name="cornerRadius">14dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="Widget.MaxCloner.Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardCornerRadius">20dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/mc_outline_subtle</item>
+        <item name="cardBackgroundColor">@color/mc_surface_card</item>
+    </style>
+    <style name="Widget.MaxCloner.Chip" parent="Widget.Material3.Chip.Assist">
+        <item name="chipCornerRadius">12dp</item>
+        <item name="chipMinHeight">40dp</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="TextAppearance.MaxCloner.Headline" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">30sp</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+    <style name="TextAppearance.MaxCloner.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">21sp</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+    <style name="TextAppearance.MaxCloner.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="TextAppearance.MaxCloner.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textSize">16sp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+    <style name="TextAppearance.MaxCloner.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+    <style name="TextAppearance.MaxCloner.Label" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
+    </style>
 </resources>

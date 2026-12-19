@@ -6,10 +6,10 @@
         android:layout_width="match_parent" android:layout_height="match_parent">
 
     <ImageView
-            android:src="@drawable/ic_empty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:contentDescription="TODO" />
+            android:src="@drawable/ic_empty_clones"
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:contentDescription="@null" />
 
     <TextView
             android:text="@string/empty_empty"

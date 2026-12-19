@@ -244,6 +244,17 @@ public class BNotificationManagerService extends IBNotificationManagerService.St
             String blackChannelId = getBlackChannelId(origChannel, userId);
             notificationOContext._set_mChannelId(blackChannelId);
 
+            // If the mirrored channel was created/blocked with IMPORTANCE_NONE,
+            // the notification would silently vanish; route to a fallback channel.
+            if (blackChannelId != null) {
+                android.app.NotificationChannel existing =
+                        mRealNotificationManager.getNotificationChannel(blackChannelId);
+                if (existing != null
+                        && existing.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    blackChannelId = getBlackChannelId("maxcloner_default", userId);
+                    notificationOContext._set_mChannelId(blackChannelId);
+                }
+            }
             if (blackChannelId != null && mRealNotificationManager.getNotificationChannel(blackChannelId) == null) {
                 try {
                     NotificationChannel fallbackChannel = new NotificationChannel(

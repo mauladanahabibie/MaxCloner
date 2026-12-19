@@ -45,6 +45,16 @@ object ApprovalStore {
         prefs(context).edit().putBoolean(KEY_AUTO_PREFIX + type.id, enabled).apply()
     }
 
+
+    /** YOLO mode: panel on + every category (including Unknown) auto-approved. */
+    fun isYolo(context: Context): Boolean =
+        isPanelEnabled(context) && ApprovalType.entries.all { isAutoApprove(context, it) }
+
+    fun setYolo(context: Context, enabled: Boolean) {
+        if (enabled) setPanelEnabled(context, true)
+        ApprovalType.entries.forEach { setAutoApprove(context, it, enabled) }
+    }
+
     fun shouldAutoApprove(context: Context, type: ApprovalType): Boolean =
         isPanelEnabled(context) && isAutoApprove(context, type)
 

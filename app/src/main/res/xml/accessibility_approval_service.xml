@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Restricted to MaxCloner's own package: cloned apps run under
+     com.maxcloner.app, so permission cards inside clones are visible here
+     while every other app on the phone is excluded by the system itself. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_approval_description"
+    android:notificationTimeout="500"
+    android:packageNames="com.maxcloner.app" />

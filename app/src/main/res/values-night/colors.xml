@@ -8,23 +8,23 @@
     <color name="mc_brand_blue">#2560D4</color>
     <color name="mc_brand_green">#57CC82</color>
 
-    <color name="mc_bg">#181B20</color>
-    <color name="mc_surface">#1F232A</color>
-    <color name="mc_surface_card">#252A33</color>
-    <color name="mc_surface_card_elevated">#2E3440</color>
-    <color name="mc_surface_sheet">#222730</color>
+    <color name="mc_bg">#131E2E</color>
+    <color name="mc_surface">#1B2839</color>
+    <color name="mc_surface_card">#223349</color>
+    <color name="mc_surface_card_elevated">#2B3F5C</color>
+    <color name="mc_surface_sheet">#1E2C42</color>
     <color name="mc_outline">#7E8796</color>
-    <color name="mc_outline_subtle">#333A47</color>
+    <color name="mc_outline_subtle">#2E4258</color>
 
     <!-- Primary & Secondary Accents -->
-    <color name="mc_primary">#6CA8F8</color>
+    <color name="mc_primary">#6FA8F5</color>
     <color name="mc_on_primary">#F4F5F7</color>
-    <color name="mc_primary_container">#233B63</color>
+    <color name="mc_primary_container">#24406B</color>
     <color name="mc_on_primary_container">#DCE8FC</color>
 
-    <color name="mc_secondary">#4BC7B7</color>
+    <color name="mc_secondary">#3ED6B5</color>
     <color name="mc_on_secondary">#0B2E2A</color>
-    <color name="mc_secondary_container">#1A3E3B</color>
+    <color name="mc_secondary_container">#173F36</color>
     <color name="mc_on_secondary_container">#CCF2EC</color>
 
     <!-- Semantic Status -->

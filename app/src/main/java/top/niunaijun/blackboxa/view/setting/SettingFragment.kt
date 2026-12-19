@@ -78,7 +78,12 @@ class SettingFragment : PreferenceFragmentCompat() {
                                 )
                             )
                         }
-                    refreshWireGuardSummary()
+                    findPreference<Preference>("notif_check_pref")?.setOnPreferenceClickListener {
+            ApprovalUiHelper.showNotificationChecklist(requireContext())
+            true
+        }
+
+        refreshWireGuardSummary()
                 }
             }.start()
         }
@@ -178,6 +183,16 @@ class SettingFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("approval_settings_pref")?.setOnPreferenceClickListener {
             ApprovalUiHelper.showApprovalSettings(requireContext())
+            true
+        }
+
+        findPreference<Preference>("accessibility_approval_pref")?.setOnPreferenceClickListener {
+            ApprovalUiHelper.showAccessibilityApprovalSettings(requireContext())
+            true
+        }
+
+        findPreference<Preference>("notif_check_pref")?.setOnPreferenceClickListener {
+            ApprovalUiHelper.showNotificationChecklist(requireContext())
             true
         }
 
