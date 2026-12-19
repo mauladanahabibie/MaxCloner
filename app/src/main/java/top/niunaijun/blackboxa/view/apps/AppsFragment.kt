@@ -62,6 +62,8 @@ class AppsFragment : Fragment() {
     private var pendingInstallSource: String? = null
     private var pendingInstallLabel: String? = null
     private var appliedLayoutMode: CloneLayoutMode? = null
+    private var appliedGroupSameApp: Boolean? = null
+    private var lastCategoryChipSignature: String? = null
 
     companion object {
         private const val TAG = "AppsFragment"
@@ -150,6 +152,25 @@ class AppsFragment : Fragment() {
             (activity as? MainActivity)?.showCloneTypeChooser()
         }
 
+        viewBinding.btnHeroQuickLaunch.setOnClickListener {
+            val target = recentList.firstOrNull() ?: fullAppList.firstOrNull()
+            if (target != null) {
+                launchApp(target)
+            } else {
+                (activity as? MainActivity)?.showCloneTypeChooser()
+            }
+        }
+
+        viewBinding.btnQuickLaunchSeeAll.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            UiPreferencesStore.setMainCategory(ctx, AppCategoryDetector.AppCategory.ALL.id)
+            rebuildCategoryChips()
+            applyFilterAndUpdateUi()
+            viewBinding.scrollContainer.post {
+                viewBinding.scrollContainer.smoothScrollTo(0, viewBinding.tvAppsSectionHeader.top)
+            }
+        }
+
         syncFilterBarButtons()
         return viewBinding.root
     }
@@ -182,9 +203,12 @@ class AppsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         val ctx = context ?: return
-        ensureLayoutManager(UiPreferencesStore.getMainLayoutMode(ctx))
+        val currentMode = UiPreferencesStore.getMainLayoutMode(ctx)
+        val currentGroup = UiPreferencesStore.isMainGroupSameApp(ctx)
+        val layoutChanged = (appliedLayoutMode != currentMode || appliedGroupSameApp != currentGroup)
+        ensureLayoutManager(currentMode)
         syncFilterBarButtons()
-        if (this::displayAdapter.isInitialized) {
+        if (layoutChanged && this::displayAdapter.isInitialized) {
             applyFilterAndUpdateUi()
         }
     }
@@ -245,7 +269,6 @@ class AppsFragment : Fragment() {
     private fun rebuildCategoryChips() {
         val ctx = context ?: return
         val chipGroup = viewBinding.categoryChipGroup
-        chipGroup.removeAllViews()
 
         val presentIds = fullAppList.mapTo(mutableSetOf()) { it.categoryId }
         val savedCategory = UiPreferencesStore.getMainCategory(ctx)
@@ -263,6 +286,13 @@ class AppsFragment : Fragment() {
                 if (cat.id in presentIds) add(cat)
             }
         }
+
+        val signature = "${visibleCategories.joinToString(",") { it.id }}|$effectiveCategory"
+        if (signature == lastCategoryChipSignature && chipGroup.childCount == visibleCategories.size) {
+            return
+        }
+        lastCategoryChipSignature = signature
+        chipGroup.removeAllViews()
 
         for (category in visibleCategories) {
             val chip = Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
@@ -290,7 +320,6 @@ class AppsFragment : Fragment() {
 
     private fun initData() {
         viewBinding.loadingIndicator.visibility = View.VISIBLE
-        viewModel.getInstalledApps(userID)
 
         viewModel.appsLiveData.observe(viewLifecycleOwner) { apps ->
             viewBinding.loadingIndicator.visibility = View.GONE
@@ -385,16 +414,16 @@ class AppsFragment : Fragment() {
     }
 
     private fun updateRecentVisibility() {
-        val ctx = context
-        val categoryId = ctx?.let { UiPreferencesStore.getMainCategory(it) }
-            ?: AppCategoryDetector.AppCategory.ALL.id
-        val showRecents = userID == ALL_USERS_ID &&
-            recentList.isNotEmpty() &&
-            currentSearchQuery.isBlank() &&
-            categoryId == AppCategoryDetector.AppCategory.ALL.id &&
-            fullAppList.size >= 4
+        val isAllSpace = userID == ALL_USERS_ID
+        val notSearching = currentSearchQuery.isBlank()
+        viewBinding.heroBannerCard.visibility =
+            if (isAllSpace && notSearching && fullAppList.isNotEmpty()) View.VISIBLE else View.GONE
+        val showRecents = isAllSpace && recentList.isNotEmpty() && notSearching
         viewBinding.recentSectionContainer.visibility = if (showRecents) View.VISIBLE else View.GONE
-        viewBinding.tvAppsSectionHeader.visibility = if (showRecents) View.VISIBLE else View.GONE
+        viewBinding.tvAppsSectionHeader.visibility =
+            if (fullAppList.isNotEmpty()) View.VISIBLE else View.GONE
+        viewBinding.tvClonedAppsCount.text =
+            if (fullAppList.isNotEmpty()) "  ·  ${fullAppList.size}" else ""
     }
 
     private fun applyFilterAndUpdateUi() {
@@ -409,19 +438,23 @@ class AppsFragment : Fragment() {
             savedCat
         }
 
+        appliedGroupSameApp = groupSameApp
         ensureLayoutManager(layoutMode)
 
+        val activeCloneKey = recentList.firstOrNull()?.let { it.userId to it.packageName }
         val rows = CloneDisplayHelper.buildDisplayRows(
             clones = fullAppList,
             searchQuery = currentSearchQuery,
             categoryId = activeCat,
             groupSameApp = groupSameApp,
+            activeKey = activeCloneKey,
             singletonsHeaderTitle = getString(R.string.group_single_apps),
             spaceNameResolver = { uid -> AppManager.getSpaceDisplayName(uid) }
         )
 
         displayAdapter.submitRows(rows, layoutMode)
         updateRecentVisibility()
+        val hasMultipleCategories = presentCats.size > 1
 
         when {
             fullAppList.isEmpty() -> {
@@ -439,13 +472,13 @@ class AppsFragment : Fragment() {
                 }
             }
             rows.isEmpty() -> {
-                viewBinding.filterViewBar.visibility = View.VISIBLE
-                viewBinding.scrollContainer.visibility = View.GONE
+                viewBinding.filterViewBar.visibility = if (hasMultipleCategories) View.VISIBLE else View.GONE
+                viewBinding.scrollContainer.visibility = View.VISIBLE
                 viewBinding.emptyStateContainer.visibility = View.GONE
                 viewBinding.emptySearchContainer.visibility = View.VISIBLE
             }
             else -> {
-                viewBinding.filterViewBar.visibility = View.VISIBLE
+                viewBinding.filterViewBar.visibility = if (hasMultipleCategories) View.VISIBLE else View.GONE
                 viewBinding.emptyStateContainer.visibility = View.GONE
                 viewBinding.emptySearchContainer.visibility = View.GONE
                 viewBinding.scrollContainer.visibility = View.VISIBLE

@@ -4,14 +4,17 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/mc_bg"
+    android:background="@drawable/bg_app_canvas"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     tools:context=".view.main.MainActivity">
 
+    <!-- Top Header Container (Full Width, Transparent over Frosted Canvas) -->
     <LinearLayout
         android:id="@+id/headerContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/mc_surface"
+        android:background="@android:color/transparent"
         android:orientation="vertical"
         app:layout_constraintTop_toTopOf="parent">
 
@@ -28,46 +31,156 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <!-- Hidden legacy toolbar preserved for BaseActivity/OptionsMenu compatibility -->
+            <include
+                android:id="@+id/toolbar_layout"
+                layout="@layout/view_toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <!-- Modern Brand Header (Logo + Title + Theme Pill + Search + More) -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="?attr/actionBarSize"
+                android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="16dp">
+                android:paddingHorizontal="16dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="10dp">
 
                 <ImageView
                     android:id="@+id/ivBrandLogo"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:contentDescription="@string/app_name"
+                    android:elevation="2dp"
                     android:src="@drawable/ic_brand_logo" />
 
-                <include
-                    android:id="@+id/toolbar_layout"
-                    layout="@layout/view_toolbar"
+                <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="11dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvBrandTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="-0.025"
+                        android:text="@string/app_name"
+                        android:textColor="@color/mc_text_primary"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvBrandTagline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/brand_tagline"
+                        android:textColor="@color/mc_text_secondary"
+                        android:textSize="11.5sp" />
+
+                </LinearLayout>
+
+                <!-- Sun / Moon Segmented Theme Pill Toggle -->
+                <LinearLayout
+                    android:id="@+id/railThemeToggle"
+                    android:layout_width="52dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_theme_pill"
+                    android:clickable="true"
+                    android:contentDescription="@string/theme_mode_title"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="2.5dp">
+
+                    <FrameLayout
+                        android:id="@+id/railSunSlot"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_theme_knob">
+
+                        <ImageView
+                            android:id="@+id/ivRailSun"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_sun"
+                            app:tint="@color/mc_primary" />
+
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/railMoonSlot"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <ImageView
+                            android:id="@+id/ivRailMoon"
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_moon"
+                            app:tint="@color/mc_text_secondary" />
+
+                    </FrameLayout>
+
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/btnHeaderSearch"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_circle_icon_btn"
+                    android:contentDescription="@string/action_search"
+                    android:elevation="2dp"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_search"
+                    app:tint="@color/mc_text_primary" />
+
+                <ImageButton
+                    android:id="@+id/btnHeaderMenu"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_circle_icon_btn"
+                    android:contentDescription="@string/action_more"
+                    android:elevation="2dp"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_more_vert"
+                    app:tint="@color/mc_text_primary" />
 
             </LinearLayout>
 
+            <!-- Collapsible Pill Search Bar -->
             <LinearLayout
                 android:id="@+id/mainSearchContainer"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
+                android:layout_height="44dp"
                 android:layout_marginHorizontal="16dp"
                 android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_search_bar"
+                android:elevation="2dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
+                android:paddingStart="14dp"
                 android:paddingEnd="4dp"
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_search"
                     app:tint="@color/mc_text_muted" />
@@ -90,25 +203,28 @@
 
                 <ImageButton
                     android:id="@+id/btnClearMainSearch"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/action_clear"
-                    android:padding="12dp"
+                    android:padding="9dp"
                     android:src="@drawable/ic_close"
                     android:visibility="gone"
                     app:tint="@color/mc_text_secondary" />
 
             </LinearLayout>
 
+            <!-- Space Selector Strip (visible on Spaces tab) -->
             <LinearLayout
+                android:id="@+id/spaceBarContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="8dp"
-                android:paddingBottom="6dp">
+                android:paddingBottom="6dp"
+                android:visibility="gone">
 
                 <HorizontalScrollView
                     android:id="@+id/spaceChipScroll"
@@ -130,11 +246,11 @@
 
                 <ImageButton
                     android:id="@+id/btnRenameSpace"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/rename_space"
-                    android:padding="11dp"
+                    android:padding="9dp"
                     android:src="@drawable/ic_edit"
                     app:tint="@color/mc_text_secondary" />
 
@@ -142,21 +258,40 @@
 
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/mc_outline_subtle" />
-
     </LinearLayout>
 
+    <!-- Section 1 & 2: Home / Spaces ViewPager -->
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/viewPager"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:background="@android:color/transparent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toBottomOf="@id/headerContainer" />
 
-    <!-- True In-App Browser Tab Workspace (stays inside MainActivity!) -->
+    <!-- Section 3: Built-in Tools Hub -->
+    <include
+        android:id="@+id/toolsView"
+        layout="@layout/view_main_tools"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/headerContainer" />
+
+    <!-- Section 4: Built-in Settings Fragment -->
+    <FrameLayout
+        android:id="@+id/settingsContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:background="@android:color/transparent"
+        android:clipToPadding="false"
+        android:paddingBottom="104dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/headerContainer" />
+
+    <!-- True In-App Browser Tab Workspace -->
     <LinearLayout
         android:id="@+id/inAppTabWorkspace"
         android:layout_width="match_parent"
@@ -194,7 +329,7 @@
                 android:background="@drawable/bg_search_bar"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingHorizontal="10dp">
+                android:paddingHorizontal="12dp">
 
                 <TextView
                     android:id="@+id/tvInAppWebTitle"
@@ -332,7 +467,7 @@
                     android:layout_marginTop="20dp"
                     android:minHeight="48dp"
                     android:text="@string/vpn_killswitch_open_vpn"
-                    app:cornerRadius="12dp" />
+                    app:cornerRadius="14dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnInAppKillSwitchRetry"
@@ -342,7 +477,7 @@
                     android:layout_marginTop="8dp"
                     android:minHeight="48dp"
                     android:text="@string/vpn_killswitch_retry"
-                    app:cornerRadius="12dp" />
+                    app:cornerRadius="14dp" />
 
             </LinearLayout>
 
@@ -350,21 +485,169 @@
 
     </LinearLayout>
 
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/fab"
-        android:layout_width="wrap_content"
+    <!-- Floating Bottom Navigation Pill Dock + Circular Cobalt '+' FAB -->
+    <LinearLayout
+        android:id="@+id/bottomDockContainer"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="20dp"
-        android:contentDescription="@string/clone_app"
-        android:text="@string/clone_app"
-        android:textAllCaps="false"
-        android:textColor="@color/mc_on_primary"
-        app:backgroundTint="@color/mc_brand_blue"
-        app:elevation="3dp"
-        app:icon="@drawable/ic_add"
-        app:iconTint="@color/mc_on_primary"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="14dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <LinearLayout
+            android:id="@+id/bottomNavPill"
+            android:layout_width="0dp"
+            android:layout_height="62dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_bottom_dock"
+            android:elevation="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:outlineAmbientShadowColor="@color/mc_shadow_tint"
+            android:outlineSpotShadowColor="@color/mc_shadow_tint"
+            android:padding="5dp">
+
+            <LinearLayout
+                android:id="@+id/navItemHome"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_bottom_nav_active"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ivNavHome"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_nav_home"
+                    app:tint="@color/mc_on_primary" />
+
+                <TextView
+                    android:id="@+id/tvNavHome"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:text="@string/nav_home"
+                    android:textColor="@color/mc_on_primary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/navItemSpaces"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ivNavSpaces"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_nav_spaces"
+                    app:tint="@color/mc_text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvNavSpaces"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:text="@string/nav_spaces"
+                    android:textColor="@color/mc_text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/navItemTools"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ivNavTools"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_nav_tools"
+                    app:tint="@color/mc_text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvNavTools"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:text="@string/nav_tools"
+                    android:textColor="@color/mc_text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/navItemSettings"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ivNavSettings"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_settings"
+                    app:tint="@color/mc_text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvNavSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:text="@string/nav_settings"
+                    android:textColor="@color/mc_text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fab"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:contentDescription="@string/clone_app"
+            android:src="@drawable/ic_add"
+            app:backgroundTint="@color/mc_brand_blue"
+            app:elevation="8dp"
+            app:fabCustomSize="56dp"
+            app:maxImageSize="25dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"
+            app:tint="@color/mc_on_primary" />
+
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -9,7 +9,7 @@
         android:id="@+id/headerContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/mc_surface"
+        android:background="@color/mc_bg"
         android:orientation="vertical"
         app:layout_constraintTop_toTopOf="parent">
 

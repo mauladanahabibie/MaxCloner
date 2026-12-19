@@ -18,6 +18,8 @@ import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.ContextUtil.openShortcutPermissionSettings
 import top.niunaijun.blackboxa.util.NetworkUiHelper
+import top.niunaijun.blackboxa.util.OAuthLoginMode
+import top.niunaijun.blackboxa.util.OAuthModeStore
 import top.niunaijun.blackboxa.util.PrivacyLockManager
 import top.niunaijun.blackboxa.util.TunnelCoordinator
 import top.niunaijun.blackboxa.util.UiPreferencesStore
@@ -178,6 +180,7 @@ class SettingFragment : PreferenceFragmentCompat() {
         initHomeShortcuts()
         initPrivacyAndSecurity()
         initThemePreference()
+        initOAuthModePreference()
         initBackupAndRestore()
         initGms()
 
@@ -339,6 +342,38 @@ class SettingFragment : PreferenceFragmentCompat() {
                     true
                 }
             }
+        }
+    }
+
+    private fun initOAuthModePreference() {
+        val pref = findPreference<Preference>("oauth_login_mode_pref") ?: return
+        val modes = arrayOf(
+            OAuthLoginMode.HOST_BROWSER,
+            OAuthLoginMode.IN_APP_SHARED,
+            OAuthLoginMode.IN_APP_ISOLATED
+        )
+        val labels = arrayOf(
+            getString(R.string.oauth_mode_host_browser),
+            getString(R.string.oauth_mode_in_app_shared),
+            getString(R.string.oauth_mode_in_app_isolated)
+        )
+        val updateSummary = {
+            val idx = modes.indexOf(OAuthModeStore.getMode(requireContext())).coerceAtLeast(0)
+            pref.summary = labels[idx]
+        }
+        updateSummary()
+        pref.setOnPreferenceClickListener {
+            val currentIdx = modes.indexOf(OAuthModeStore.getMode(requireContext())).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.oauth_login_mode_title)
+                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                    OAuthModeStore.setMode(requireContext(), modes[which])
+                    updateSummary()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            true
         }
     }
 

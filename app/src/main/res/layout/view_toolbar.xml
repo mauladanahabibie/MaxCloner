@@ -4,7 +4,7 @@
     android:id="@+id/toolbar"
     android:layout_width="match_parent"
     android:layout_height="?attr/actionBarSize"
-    android:background="@color/mc_surface"
+    android:background="@color/mc_bg"
     android:theme="@style/ToolBarColorStyle"
     app:subtitleTextAppearance="@style/Zenith.LabelMono"
     app:subtitleTextColor="@color/mc_text_secondary"

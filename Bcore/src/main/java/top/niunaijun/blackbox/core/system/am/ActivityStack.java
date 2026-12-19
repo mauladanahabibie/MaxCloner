@@ -53,6 +53,8 @@ public class ActivityStack {
     private final ActivityManager mAms;
     private final Map<Integer, TaskRecord> mTasks = new LinkedHashMap<>();
     private final Set<ActivityRecord> mLaunchingActivities = new HashSet<>();
+    private long mLastTaskSyncMs = 0L;
+    private static final long TASK_SYNC_MIN_INTERVAL_MS = 2000L;
 
     public static final int LAUNCH_TIME_OUT = 0;
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
@@ -601,6 +603,11 @@ public class ActivityStack {
 
     @SuppressWarnings("deprecation")
     private void synchronizeTasks() {
+        long now = System.currentTimeMillis();
+        if (!mTasks.isEmpty() && (now - mLastTaskSyncMs) < TASK_SYNC_MIN_INTERVAL_MS) {
+            return;
+        }
+        mLastTaskSyncMs = now;
         List<ActivityManager.RecentTaskInfo> recentTasks =
                 mAms.getRecentTasks(100, 0);
         Map<Integer, TaskRecord> newTasks = new LinkedHashMap<>();

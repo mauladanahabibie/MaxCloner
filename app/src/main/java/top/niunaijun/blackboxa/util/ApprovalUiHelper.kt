@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -158,10 +159,34 @@ object ApprovalUiHelper {
             }
         }
 
+        // Trusted Rules input (muse2gate-style: domain/action keywords auto-approved for non-purchase cards)
+        val trustedLabel = TextView(context).apply {
+            setText(R.string.approval_trusted_rules_title)
+            textSize = 14f
+            setPadding(0, pad / 2, 0, 4)
+        }
+        val trustedInput = EditText(context).apply {
+            setHint(R.string.approval_trusted_rules_hint)
+            setText(ApprovalStore.getTrustedRulesRaw(context))
+            textSize = 13.5f
+            minLines = 2
+            maxLines = 4
+        }
+        container.addView(trustedLabel)
+        container.addView(trustedInput)
+        container.addView(TextView(context).apply {
+            setText(R.string.approval_purchase_guard_note)
+            textSize = 12f
+            alpha = 0.72f
+            setPadding(0, 6, 0, pad / 2)
+        })
+
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.approval_settings_title)
             .setView(ScrollView(context).apply { addView(container) })
-            .setPositiveButton(R.string.done, null)
+            .setPositiveButton(R.string.done) { _, _ ->
+                ApprovalStore.setTrustedRulesRaw(context, trustedInput.text?.toString().orEmpty())
+            }
             .show()
     }
 

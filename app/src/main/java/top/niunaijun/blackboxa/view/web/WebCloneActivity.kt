@@ -70,6 +70,7 @@ import top.niunaijun.blackboxa.util.WebClonePrivacyHelper
 import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.view.base.BaseActivity
+import top.niunaijun.blackboxa.view.vpn.KeepSlotAliveService
 
 /**
  * Isolated multi-account website container.
@@ -218,7 +219,9 @@ open class WebCloneActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        approvalHandler.removeCallbacks(approvalRunnable)
+        if (!KeepSlotAliveService.isEnabled(this)) {
+            approvalHandler.removeCallbacks(approvalRunnable)
+        }
         super.onPause()
         flushCookiesSafely()
     }
@@ -319,7 +322,7 @@ open class WebCloneActivity : BaseActivity() {
                 return@evaluateJavascript
             }
             if (detected.id in handledApprovalIds) return@evaluateJavascript
-            if (ApprovalStore.shouldAutoApprove(this, detected.type)) {
+            if (ApprovalStore.shouldAutoApprove(this, detected.type, detected.body)) {
                 handledApprovalIds.add(detected.id)
                 clickApproval(detected, approve = true)
                 Toast.makeText(
@@ -361,9 +364,7 @@ open class WebCloneActivity : BaseActivity() {
     }
 
     private fun clickApproval(detected: DetectedApproval, approve: Boolean) {
-        binding.webView.evaluateJavascript(
-            ApprovalDetector.clickScript(detected.id, approve), null
-        )
+        ApprovalDetector.triggerApproveClick(binding.webView, detected, approve)
     }
 
     private fun notifyApproval(detected: DetectedApproval) {

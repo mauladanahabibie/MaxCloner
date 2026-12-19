@@ -2,23 +2,23 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingBottom="8dp">
+    android:paddingBottom="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_list_card"
         android:gravity="center_vertical"
-        android:minHeight="68dp"
+        android:minHeight="72dp"
         android:orientation="horizontal"
         android:paddingHorizontal="14dp"
         android:paddingVertical="12dp">
 
         <FrameLayout
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@drawable/bg_icon_container"
-            android:padding="5dp">
+            android:padding="7dp">
 
             <ImageView
                 android:id="@+id/icon"
@@ -40,9 +40,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:textColor="@color/mc_text_primary"
-                android:textSize="15sp"
+                android:textSize="15.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -52,7 +53,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/mc_text_muted"
+                android:textColor="@color/mc_text_secondary"
                 android:textSize="12sp" />
 
         </LinearLayout>
@@ -60,13 +61,14 @@
         <TextView
             android:id="@+id/tvStatusBadge"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_pill_primary"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_bottom_nav_active"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
             android:maxLines="1"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="6dp"
+            android:paddingHorizontal="14dp"
             android:text="@string/clone_action"
-            android:textColor="@color/mc_on_primary_container"
+            android:textColor="@color/mc_on_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
 

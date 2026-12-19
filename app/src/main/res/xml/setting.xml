@@ -17,12 +17,6 @@
 
         <SwitchPreferenceCompat
             app:defaultValue="false"
-            app:key="floating_bubble"
-            app:summary="@string/floating_bubble_summary"
-            app:title="@string/floating_bubble_title" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
             app:key="default_open_in_tab"
             app:summary="@string/default_open_in_tab_summary"
             app:title="@string/default_open_in_tab_title" />
@@ -50,25 +44,17 @@
             app:defaultValue="false"
             app:key="privacy_flag_secure"
             app:summary="@string/privacy_flag_secure_summary"
-            app:title="@string/privacy_flag_secure_title" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory app:title="@string/category_backup_restore">
-
-        <Preference
-            android:key="export_all_clones_pref"
-            android:summary="@string/export_all_clones_summary"
-            android:title="@string/export_all_clones" />
-
-        <Preference
-            android:key="import_clone_backup_pref"
-            android:summary="@string/import_clone_backup_summary"
-            android:title="@string/import_clone_backup" />
+            android:title="@string/privacy_flag_secure_title" />
 
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/category_approval_vpn">
+
+        <Preference
+            android:icon="@drawable/ic_open_in_new"
+            android:key="oauth_login_mode_pref"
+            android:summary="@string/oauth_mode_host_browser"
+            android:title="@string/oauth_login_mode_title" />
 
         <Preference
             android:icon="@drawable/ic_check_circle"
@@ -89,12 +75,6 @@
             android:title="@string/wireguard_title" />
 
         <Preference
-            android:icon="@drawable/ic_vpn_key"
-            android:key="xray_pref"
-            android:summary="@string/xray_summary"
-            android:title="@string/xray_title" />
-
-        <Preference
             android:icon="@drawable/ic_open_in_new"
             android:key="free_config_pref"
             android:summary="@string/free_config_summary"
@@ -106,12 +86,6 @@
             android:summary="@string/connection_panel_summary"
             android:title="@string/connection_panel_title" />
 
-        <Preference
-            android:icon="@drawable/ic_notifications"
-            android:key="notif_check_pref"
-            android:summary="@string/notif_check_summary"
-            android:title="@string/notif_check_title" />
-
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="keep_slot_alive"
@@ -121,16 +95,6 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/category_virtual_env">
-
-        <Preference
-            android:key="gms_manager"
-            android:summary="@string/jump_gms"
-            android:title="@string/gms_manager" />
-
-        <Preference
-            android:key="network_ip_vpn_pref"
-            android:summary="@string/network_ip_vpn_summary"
-            android:title="@string/network_ip_vpn_title" />
 
         <SwitchPreferenceCompat
             app:key="root_hide"

@@ -1,0 +1,76 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="116dp"
+    android:height="104dp"
+    android:viewportWidth="116"
+    android:viewportHeight="104">
+
+    <!-- Back half of orbital ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M10,58C12,44 38,34 68,38C96,42 110,54 106,66"
+        android:strokeWidth="2.2"
+        android:strokeColor="#73F4F9FF" />
+
+    <!-- Soft frosted glass shadow plate underneath -->
+    <path
+        android:fillColor="#2E2563EB"
+        android:pathData="M45,22L87,32C93,33.5 96.8,39.5 95.3,45.5L85.5,86C84,92 78,95.8 72,94.3L30,84.3C24,82.8 20.2,76.8 21.7,70.8L31.5,30.3C33,24.3 39,20.5 45,22Z" />
+
+    <!-- 3D extruded royal-blue base block -->
+    <path
+        android:fillColor="#1A47B8"
+        android:pathData="M43,14L85,24C91,25.5 94.6,31.5 93.1,37.5L83.3,78C81.8,84 75.8,87.6 69.8,86.1L27.8,76.1C21.8,74.6 18.2,68.6 19.7,62.6L29.5,22.1C31,16.1 37,12.5 43,14Z" />
+
+    <!-- Glossy front blue squircle face -->
+    <path android:pathData="M45,9L86,19C91.8,20.4 95.4,26.2 94,32L84.4,71.5C83,77.3 77.2,80.9 71.4,79.5L30.4,69.5C24.6,68.1 21,62.3 22.4,56.5L32,17C33.4,11.2 39.2,7.6 45,9Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="86"
+                android:endY="78"
+                android:startX="30"
+                android:startY="10"
+                android:type="linear">
+                <item android:color="#3B74E8" android:offset="0.0" />
+                <item android:color="#1E56D9" android:offset="0.58" />
+                <item android:color="#1744B3" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Specular top edge highlight on blue squircle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M45,9.8L86,19.8C91.3,21.1 94.6,26.4 93.3,31.7L83.7,71.2C82.4,76.5 77.1,79.8 71.8,78.5L30.8,68.5C25.5,67.2 22.2,61.9 23.5,56.6L33.1,17.1C34.4,11.8 39.7,8.5 45,9.8Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#66EAF4FF" />
+
+    <!-- Subtle shadow under front frosted white card -->
+    <path
+        android:fillColor="#38112866"
+        android:pathData="M52,29L72,33.8C75.5,34.7 77.7,38.2 76.8,41.7L72,61.5C71.1,65 67.6,67.2 64.1,66.3L44.1,61.5C40.6,60.6 38.4,57.1 39.3,53.6L44.1,33.8C45,30.3 48.5,28.1 52,29Z" />
+
+    <!-- Crisp luminous frosted white inner card -->
+    <path android:pathData="M50,25L70,29.8C73.5,30.7 75.7,34.2 74.8,37.7L70,57.5C69.1,61 65.6,63.2 62.1,62.3L42.1,57.5C38.6,56.6 36.4,53.1 37.3,49.6L42.1,29.8C43,26.3 46.5,24.1 50,25Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="72"
+                android:endY="62"
+                android:startX="40"
+                android:startY="26"
+                android:type="linear">
+                <item android:color="#FAFCFF" android:offset="0.0" />
+                <item android:color="#DCEBFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Front half of glowing orbital ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M106,66C102,78 78,86 50,82C22,78 8,68 10,58"
+        android:strokeWidth="2.4"
+        android:strokeColor="#CCFAFCFF"
+        android:strokeLineCap="round" />
+
+</vector>

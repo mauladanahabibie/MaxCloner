@@ -3,6 +3,9 @@ package top.niunaijun.blackboxa.view.web
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.app.DownloadManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -30,6 +33,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.webkit.WebViewCompat
@@ -40,6 +44,8 @@ import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogWebToolsBinding
+import top.niunaijun.blackboxa.util.ApprovalDetector
+import top.niunaijun.blackboxa.util.ApprovalStore
 import top.niunaijun.blackboxa.util.CloneDetailsInspector
 import top.niunaijun.blackboxa.util.CloneMetadataStore
 import top.niunaijun.blackboxa.util.NetworkIpChecker
@@ -52,6 +58,7 @@ import top.niunaijun.blackboxa.util.WebClonePrivacyHelper
 import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
 import top.niunaijun.blackboxa.view.main.MainActivity
+import top.niunaijun.blackboxa.view.vpn.KeepSlotAliveService
 
 /**
  * True In-App Multi-Profile Browser Tab Controller running directly inside MainActivity.
@@ -86,6 +93,18 @@ class InAppWebTabController(
     private var tabCounter = 0
     private var popupDialog: Dialog? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val lastAutoClickAtByKey = HashMap<String, Long>()
+    private val notifiedApprovalIds = HashSet<String>()
+    private val lastMessageSigByTab = HashMap<String, String>()
+    @Volatile private var isActivityPaused = false
+    private val approvalPollRunnable = object : Runnable {
+        override fun run() {
+            pollAllTabsForApproval()
+            if (sessions.isNotEmpty()) {
+                handler.postDelayed(this, APPROVAL_POLL_MS)
+            }
+        }
+    }
 
     @Volatile
     private var vpnActive: Boolean = NetworkIpChecker.isVpnActive(activity)
@@ -197,19 +216,29 @@ class InAppWebTabController(
     }
 
     fun onResume() {
+        isActivityPaused = false
         vpnActive = NetworkIpChecker.isVpnActive(activity)
         activeSession()?.let {
             refreshSessionVpnState(it)
             updateKillSwitchUi(autoReloadOnRecover = true)
         }
+        if (sessions.isNotEmpty()) {
+            startApprovalPolling()
+        }
         renderTabStrip()
     }
 
     fun onPause() {
+        isActivityPaused = true
+        // Keep background YOLO auto-approve & message watcher alive when KeepSlotAliveService is active
+        if (!KeepSlotAliveService.isRunning) {
+            handler.removeCallbacks(approvalPollRunnable)
+        }
         sessions.values.forEach { runCatching { it.cookieManager.flush() } }
     }
 
     fun onDestroy() {
+        handler.removeCallbacks(approvalPollRunnable)
         unregisterVpnListener?.invoke()
         unregisterVpnListener = null
         popupDialog?.dismiss()
@@ -282,11 +311,9 @@ class InAppWebTabController(
     fun showHomeTab() {
         activeSession()?.let { runCatching { it.cookieManager.flush() } }
         activeTabId = null
-        binding.homeHeaderGroup.visibility = View.VISIBLE
-        binding.viewPager.visibility = View.VISIBLE
-        binding.fab.visibility = View.VISIBLE
         binding.inAppTabWorkspace.visibility = View.GONE
         binding.inAppKillSwitchOverlay.visibility = View.GONE
+        activity.restoreActiveBottomSection()
         renderTabStrip()
     }
 
@@ -321,7 +348,9 @@ class InAppWebTabController(
 
         binding.homeHeaderGroup.visibility = View.GONE
         binding.viewPager.visibility = View.GONE
-        binding.fab.visibility = View.GONE
+        binding.toolsView.root.visibility = View.GONE
+        binding.settingsContainer.visibility = View.GONE
+        binding.bottomDockContainer.visibility = View.GONE
         binding.inAppTabWorkspace.visibility = View.VISIBLE
 
         for ((id, session) in sessions) {
@@ -335,7 +364,115 @@ class InAppWebTabController(
         updateDesktopTint(target.profile.desktopMode)
         refreshSessionVpnState(target)
         updateKillSwitchUi(autoReloadOnRecover = false)
+        startApprovalPolling()
         renderTabStrip()
+    }
+
+    private fun startApprovalPolling() {
+        handler.removeCallbacks(approvalPollRunnable)
+        if (sessions.isNotEmpty()) {
+            handler.postDelayed(approvalPollRunnable, 350L)
+        }
+    }
+
+    private fun pollAllTabsForApproval() {
+        val snapshot = sessions.values.toList()
+        val panelEnabled = ApprovalStore.isPanelEnabled(activity)
+        val now = System.currentTimeMillis()
+        for (session in snapshot) {
+            if (VpnKillSwitchMonitor.shouldBlockTraffic(session.requireVpn, vpnActive)) continue
+            if (panelEnabled) {
+                session.webView.evaluateJavascript(ApprovalDetector.detectScript()) { raw ->
+                    val detected = ApprovalDetector.parse(raw) ?: return@evaluateJavascript
+                    val dedupeKey = "${session.tabId}:${detected.id}"
+                    if (ApprovalStore.shouldAutoApprove(activity, detected.type, detected.body)) {
+                        val lastClick = lastAutoClickAtByKey[dedupeKey] ?: 0L
+                        if (now - lastClick < AUTO_CLICK_RETRY_COOLDOWN_MS) return@evaluateJavascript
+                        lastAutoClickAtByKey[dedupeKey] = now
+                        if (lastAutoClickAtByKey.size > 128) lastAutoClickAtByKey.clear()
+                        ApprovalDetector.triggerApproveClick(session.webView, detected, approve = true) { stillPending ->
+                            if (isActivityPaused) return@triggerApproveClick
+                            val msg = if (stillPending) {
+                                activity.getString(R.string.approval_auto_click_failed, session.profile.name)
+                            } else {
+                                activity.getString(R.string.approval_auto_approved, detected.type.id, session.profile.name)
+                            }
+                            Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    } else if (dedupeKey !in notifiedApprovalIds) {
+                        notifiedApprovalIds.add(dedupeKey)
+                        if (notifiedApprovalIds.size > 128) notifiedApprovalIds.clear()
+                        val isPurchase = ApprovalStore.isPurchaseCard(detected.body)
+                        val title = if (isPurchase) {
+                            activity.getString(R.string.approval_purchase_alert_title, session.profile.name)
+                        } else {
+                            activity.getString(R.string.approval_notification_title, session.profile.name)
+                        }
+                        postWebTabNotification(
+                            notifId = 4800 + (session.profile.id.hashCode() and 0xFF),
+                            title = title,
+                            body = detected.title
+                        )
+                    }
+                }
+            }
+
+            // Watch for new Muse Web assistant replies on unfocused tabs or when minimized
+            val isUnfocused = isActivityPaused || activeTabId != session.tabId
+            if (isUnfocused) {
+                session.webView.evaluateJavascript(ApprovalDetector.messageDigestScript()) { raw ->
+                    val parsed = ApprovalDetector.parseMessageDigest(raw) ?: return@evaluateJavascript
+                    val (sig, preview) = parsed
+                    val prev = lastMessageSigByTab[session.tabId]
+                    lastMessageSigByTab[session.tabId] = sig
+                    if (prev != null && prev != sig) {
+                        postWebTabNotification(
+                            notifId = 5100 + (session.profile.id.hashCode() and 0xFF),
+                            title = session.profile.name,
+                            body = preview
+                        )
+                    }
+                }
+            } else {
+                // Keep baseline digest fresh while user is actively viewing the tab
+                session.webView.evaluateJavascript(ApprovalDetector.messageDigestScript()) { raw ->
+                    val parsed = ApprovalDetector.parseMessageDigest(raw) ?: return@evaluateJavascript
+                    lastMessageSigByTab[session.tabId] = parsed.first
+                }
+            }
+        }
+    }
+
+    private fun postWebTabNotification(notifId: Int, title: String, body: String) {
+        runCatching {
+            val nm = activity.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                nm.getNotificationChannel(WEB_ALERT_CHANNEL_ID) == null
+            ) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        WEB_ALERT_CHANNEL_ID,
+                        activity.getString(R.string.approval_channel_name),
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply { enableVibration(true) }
+                )
+            }
+            val openIntent = Intent(activity, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+            val notif = NotificationCompat.Builder(activity, WEB_ALERT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_bubble_switch)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(activity, notifId, openIntent, piFlags))
+                .build()
+            nm.notify(notifId, notif)
+        }
     }
 
     private fun activeSession(): TabSession? = activeTabId?.let { sessions[it] }
@@ -807,6 +944,9 @@ class InAppWebTabController(
     }
 
     companion object {
+        private const val APPROVAL_POLL_MS = 1_500L
+        private const val AUTO_CLICK_RETRY_COOLDOWN_MS = 4_000L
+        private const val WEB_ALERT_CHANNEL_ID = "maxcloner_web_alerts"
         private val DESKTOP_EXTRA_HEADERS = mapOf(
             "Sec-CH-UA-Mobile" to "?0",
             "Sec-CH-UA-Platform" to "\"Windows\""

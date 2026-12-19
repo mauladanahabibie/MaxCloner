@@ -60,6 +60,39 @@
             android:theme="@style/Theme.MaxCloner.ShortcutLaunch" />
 
         <activity
+            android:name=".view.web.OAuthBridgeActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:exported="false" />
+
+        <activity
+            android:name=".view.web.OAuthCallbackRelayActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity="com.maxcloner.app.oauthrelay"
+            android:theme="@style/Theme.MaxCloner.ShortcutLaunch">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hatch" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:host="agent.meta.ai" android:scheme="https" />
+                <data android:host="muse.ai" android:scheme="https" />
+                <data android:host="www.muse.ai" android:scheme="https" />
+                <data android:host="applink.muse.ai" android:scheme="https" />
+                <data android:host="muse.ai" android:scheme="http" />
+                <data android:host="www.muse.ai" android:scheme="http" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".view.main.MainActivity"
             android:exported="true">
             <intent-filter>

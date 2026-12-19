@@ -3,9 +3,9 @@ package top.niunaijun.blackboxa.view.apps
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import top.niunaijun.blackboxa.R
-import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.databinding.ItemRecentCloneBinding
 
@@ -18,8 +18,23 @@ class RecentClonesAdapter(
     private var items: List<AppInfo> = emptyList()
 
     fun submitList(newItems: List<AppInfo>) {
+        val oldItems = items
         items = newItems
-        notifyDataSetChanged()
+        if (oldItems.isEmpty() || newItems.isEmpty()) {
+            notifyDataSetChanged()
+            return
+        }
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldItems.size
+            override fun getNewListSize(): Int = newItems.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                oldItems[oldPos].userId == newItems[newPos].userId &&
+                    oldItems[oldPos].packageName == newItems[newPos].packageName
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                oldItems[oldPos].name == newItems[newPos].name &&
+                    oldItems[oldPos].userId == newItems[newPos].userId
+        })
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -62,11 +77,7 @@ class RecentClonesAdapter(
                 item.icon ?: ContextCompat.getDrawable(ctx, R.drawable.ic_brand_logo)
             )
             binding.tvRecentName.text = item.name.ifBlank { item.packageName }
-            binding.tvRecentMeta.text = ctx.getString(
-                R.string.recent_clone_subtitle,
-                item.cloneIndex,
-                AppManager.getSpaceDisplayName(item.userId)
-            )
+            binding.tvRecentMeta.text = "S${item.userId + 1}"
         }
     }
 }

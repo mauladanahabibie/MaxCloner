@@ -3,6 +3,7 @@ package top.niunaijun.blackboxa.view.main
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -20,10 +21,14 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.DrawableCompat
+import androidx.core.widget.ImageViewCompat
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -36,17 +41,20 @@ import top.niunaijun.blackboxa.data.AppsRepository
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.databinding.DialogRenameSpaceBinding
 import top.niunaijun.blackboxa.databinding.DialogWebCloneBinding
+import top.niunaijun.blackboxa.util.ApprovalUiHelper
 import top.niunaijun.blackboxa.util.BrowserTabBarHelper
 import top.niunaijun.blackboxa.util.CloneBackupManager
 import top.niunaijun.blackboxa.util.CloneBackupUiHelper
 import top.niunaijun.blackboxa.util.NetworkUiHelper
 import top.niunaijun.blackboxa.util.PrivacyLockManager
 import top.niunaijun.blackboxa.util.RecentClonesStore
+import top.niunaijun.blackboxa.util.TunnelCoordinator
 import top.niunaijun.blackboxa.util.UiPreferencesStore
 import top.niunaijun.blackboxa.util.UpdateChecker
 import top.niunaijun.blackboxa.util.VpnKillSwitchMonitor
 import top.niunaijun.blackboxa.util.WebCloneProfile
 import top.niunaijun.blackboxa.util.WebCloneStore
+import top.niunaijun.blackboxa.util.XrayUiHelper
 import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.apps.AppsFragment
 import top.niunaijun.blackboxa.view.base.LoadingActivity
@@ -55,6 +63,8 @@ import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 import top.niunaijun.blackboxa.view.list.ListActivity
 import top.niunaijun.blackboxa.view.setting.SettingActivity
+import top.niunaijun.blackboxa.view.setting.SettingFragment
+import top.niunaijun.blackboxa.view.vpn.XrayVpnService
 import top.niunaijun.blackboxa.view.web.InAppWebTabController
 import top.niunaijun.blackboxa.view.web.WebCloneActivity
 
@@ -62,13 +72,25 @@ class MainActivity : LoadingActivity() {
 
     private val viewBinding: ActivityMainBinding by inflate()
 
+    private enum class MainSection { HOME, SPACES, TOOLS, SETTINGS }
+
     private lateinit var mViewPagerAdapter: ViewPagerAdapter
     private lateinit var inAppTabController: InAppWebTabController
     private val fragmentList = mutableListOf<AppsFragment>()
     private var currentUser = AppsFragment.ALL_USERS_ID
+    private var activeSection = MainSection.HOME
+    private var settingsAttached = false
     private var pendingSingleExport: AppInfo? = null
     private var lastHostSyncMillis = 0L
     private var isLockPromptShowing = false
+
+    private val xrayToolsConsentLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            if (res.resultCode == RESULT_OK) {
+                TunnelCoordinator.stopOthersForXray(this)
+                XrayVpnService.start(this)
+            }
+        }
 
     private val deviceCredentialLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -99,7 +121,7 @@ class MainActivity : LoadingActivity() {
             setContentView(viewBinding.root)
             setupEdgeToEdge(
                 topView = viewBinding.headerContainer,
-                bottomView = viewBinding.fab,
+                bottomView = viewBinding.bottomDockContainer,
                 applyBottomAsMargin = true
             )
 
@@ -108,9 +130,13 @@ class MainActivity : LoadingActivity() {
 
             initViewPager()
             initFab()
+            initHeaderActions()
+            initBottomNavigation()
+            initToolsHub()
             initSearchBar()
             initSpaceControls()
             inAppTabController = InAppWebTabController(this, viewBinding).apply { init() }
+            selectBottomSection(MainSection.HOME, animate = false)
             setupBackHandler()
             VpnKillSwitchMonitor.startAppCloneWatcher(applicationContext)
 
@@ -135,6 +161,7 @@ class MainActivity : LoadingActivity() {
         if (this::inAppTabController.isInitialized) {
             inAppTabController.onResume()
         }
+        syncToolsFloatingSwitch()
         invalidateOptionsMenu()
         syncClonesWithHostUpdates()
     }
@@ -223,6 +250,8 @@ class MainActivity : LoadingActivity() {
                     }
                     if (viewBinding.mainSearchContainer.visibility == View.VISIBLE) {
                         closeSearchBar()
+                    } else if (activeSection != MainSection.HOME) {
+                        selectBottomSection(MainSection.HOME)
                     } else {
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
@@ -261,7 +290,18 @@ class MainActivity : LoadingActivity() {
         if (viewBinding.mainSearchContainer.visibility == View.VISIBLE) {
             closeSearchBar()
         } else {
-            viewBinding.mainSearchContainer.visibility = View.VISIBLE
+            val bar = viewBinding.mainSearchContainer
+            bar.animate().cancel()
+            bar.alpha = 0f
+            bar.translationY = -8f * resources.displayMetrics.density
+            bar.visibility = View.VISIBLE
+            bar.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(170L)
+                .setInterpolator(FastOutSlowInInterpolator())
+                .withLayer()
+                .start()
             viewBinding.etMainSearch.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(viewBinding.etMainSearch, InputMethodManager.SHOW_IMPLICIT)
@@ -341,7 +381,7 @@ class MainActivity : LoadingActivity() {
 
     private fun rebuildSpaceChips() {
         if (isFinishing || isDestroyed) return
-        val users = runCatching { BlackBoxCore.get().users }.getOrDefault(emptyList())
+        if (viewBinding.spaceBarContainer.visibility != View.VISIBLE) return
         val chipGroup = viewBinding.spaceChipGroup
         chipGroup.removeAllViews()
 
@@ -350,31 +390,16 @@ class MainActivity : LoadingActivity() {
             val label = if (userId == AppsFragment.ALL_USERS_ID) {
                 val allLabel = getString(R.string.all_clones_tab)
                 val cachedCount = fragment.getAppCount()
-                val totalCount = if (cachedCount > 0) {
-                    cachedCount
-                } else {
-                    users.sumOf { user ->
-                        runCatching {
-                            BlackBoxCore.get().getInstalledApplications(0, user.id).size
-                        }.getOrDefault(0)
-                    } + WebCloneStore.getAllProfiles(this).size
-                }
-                if (totalCount > 0) {
-                    getString(R.string.space_chip_with_count, allLabel, totalCount)
+                if (cachedCount > 0) {
+                    getString(R.string.space_chip_with_count, allLabel, cachedCount)
                 } else {
                     allLabel
                 }
             } else {
                 val spaceName = AppManager.getSpaceDisplayName(userId)
                 val cachedCount = fragment.getAppCount()
-                val liveCount = if (cachedCount > 0) {
-                    cachedCount
-                } else {
-                    runCatching { BlackBoxCore.get().getInstalledApplications(0, userId).size }
-                        .getOrDefault(0) + WebCloneStore.getAllProfiles(this).count { it.userId == userId }
-                }
-                if (liveCount > 0) {
-                    getString(R.string.space_chip_with_count, spaceName, liveCount)
+                if (cachedCount > 0) {
+                    getString(R.string.space_chip_with_count, spaceName, cachedCount)
                 } else {
                     spaceName
                 }
@@ -430,6 +455,14 @@ class MainActivity : LoadingActivity() {
         mViewPagerAdapter = ViewPagerAdapter(this)
         mViewPagerAdapter.replaceData(fragmentList)
         viewBinding.viewPager.adapter = mViewPagerAdapter
+        viewBinding.viewPager.isUserInputEnabled = false
+        viewBinding.viewPager.setPageTransformer { page, position ->
+            val absPos = kotlin.math.abs(position).coerceIn(0f, 1f)
+            page.alpha = 1f - (absPos * 0.12f)
+            val scale = 1f - (absPos * 0.015f)
+            page.scaleX = scale
+            page.scaleY = scale
+        }
         viewBinding.viewPager.setCurrentItem(initialPos, false)
         viewBinding.viewPager.registerOnPageChangeCallback(
             object : ViewPager2.OnPageChangeCallback() {
@@ -592,10 +625,246 @@ class MainActivity : LoadingActivity() {
     }
 
     fun showFloatButton(show: Boolean) {
-        if (show) {
-            viewBinding.fab.extend()
+        // Keep the circular '+' FAB permanently docked beside the floating navigation pill.
+    }
+
+    fun restoreActiveBottomSection() {
+        viewBinding.homeHeaderGroup.visibility = View.VISIBLE
+        viewBinding.bottomDockContainer.visibility = View.VISIBLE
+        selectBottomSection(activeSection, animate = false)
+    }
+
+    private fun initHeaderActions() {
+        syncThemeRailToggle()
+        viewBinding.railThemeToggle.setOnClickListener {
+            val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val nextMode = if (isNight) {
+                AppCompatDelegate.MODE_NIGHT_NO
+            } else {
+                AppCompatDelegate.MODE_NIGHT_YES
+            }
+            AppManager.mBlackBoxLoader.setThemeMode(nextMode)
+            AppCompatDelegate.setDefaultNightMode(nextMode)
+        }
+
+        viewBinding.btnHeaderSearch.setOnClickListener {
+            if (activeSection != MainSection.HOME && activeSection != MainSection.SPACES) {
+                selectBottomSection(MainSection.HOME)
+            }
+            toggleSearchBar()
+        }
+
+        viewBinding.btnHeaderMenu.setOnClickListener { anchor ->
+            val popup = PopupMenu(this, anchor)
+            popup.menuInflater.inflate(R.menu.menu_main, popup.menu)
+            // Keep 3-dot menu strictly non-redundant (Tools & Settings live in their dedicated tabs)
+            popup.menu.findItem(R.id.main_search)?.isVisible = false
+            popup.menu.findItem(R.id.main_check_ip)?.isVisible = false
+            popup.menu.findItem(R.id.main_floating_bubble)?.isVisible = false
+            popup.menu.findItem(R.id.main_setting)?.isVisible = false
+            popup.menu.findItem(R.id.export_all_clones)?.isVisible = false
+            popup.menu.findItem(R.id.import_clone_backup)?.isVisible = false
+            popup.menu.findItem(R.id.fake_location)?.isVisible = false
+            popup.menu.findItem(R.id.main_gms)?.isVisible = false
+            popup.menu.findItem(R.id.rename_space)?.isVisible = (currentUser >= 0)
+            popup.menu.findItem(R.id.stop_all_space)?.setTitle(
+                if (currentUser == AppsFragment.ALL_USERS_ID) {
+                    R.string.stop_all_clones
+                } else {
+                    R.string.stop_all_in_space
+                }
+            )
+            popup.setOnMenuItemClickListener { item -> onOptionsItemSelected(item) }
+            popup.show()
+        }
+    }
+
+    private fun syncThemeRailToggle() {
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val activeColor = ContextCompat.getColor(this, R.color.mc_primary)
+        val mutedColor = ContextCompat.getColor(this, R.color.mc_text_secondary)
+        if (isNight) {
+            viewBinding.railSunSlot.background = null
+            viewBinding.railMoonSlot.setBackgroundResource(R.drawable.bg_theme_knob)
+            ImageViewCompat.setImageTintList(viewBinding.ivRailSun, android.content.res.ColorStateList.valueOf(mutedColor))
+            ImageViewCompat.setImageTintList(viewBinding.ivRailMoon, android.content.res.ColorStateList.valueOf(activeColor))
         } else {
-            viewBinding.fab.shrink()
+            viewBinding.railSunSlot.setBackgroundResource(R.drawable.bg_theme_knob)
+            viewBinding.railMoonSlot.background = null
+            ImageViewCompat.setImageTintList(viewBinding.ivRailSun, android.content.res.ColorStateList.valueOf(activeColor))
+            ImageViewCompat.setImageTintList(viewBinding.ivRailMoon, android.content.res.ColorStateList.valueOf(mutedColor))
+        }
+    }
+
+    private fun initBottomNavigation() {
+        viewBinding.navItemHome.setOnClickListener { selectBottomSection(MainSection.HOME) }
+        viewBinding.navItemSpaces.setOnClickListener { selectBottomSection(MainSection.SPACES) }
+        viewBinding.navItemTools.setOnClickListener { selectBottomSection(MainSection.TOOLS) }
+        viewBinding.navItemSettings.setOnClickListener { selectBottomSection(MainSection.SETTINGS) }
+    }
+
+    private fun selectBottomSection(section: MainSection, animate: Boolean = true) {
+        val prevSection = activeSection
+        val sectionChanged = (prevSection != section)
+        val direction = if (section.ordinal >= prevSection.ordinal) 1f else -1f
+        activeSection = section
+
+        val activeDockText = ContextCompat.getColor(this, R.color.mc_on_primary)
+        val inactiveText = ContextCompat.getColor(this, R.color.mc_text_secondary)
+        val interpolator = FastOutSlowInInterpolator()
+
+        fun styleDockNav(container: View, icon: android.widget.ImageView, label: android.widget.TextView, selected: Boolean) {
+            if (selected) {
+                container.setBackgroundResource(R.drawable.bg_bottom_nav_active)
+                ImageViewCompat.setImageTintList(icon, android.content.res.ColorStateList.valueOf(activeDockText))
+                label.setTextColor(activeDockText)
+                if (animate && sectionChanged) {
+                    container.animate().cancel()
+                    container.scaleX = 0.94f
+                    container.scaleY = 0.94f
+                    container.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(170L)
+                        .setInterpolator(interpolator)
+                        .withLayer()
+                        .start()
+                }
+            } else {
+                container.background = null
+                ImageViewCompat.setImageTintList(icon, android.content.res.ColorStateList.valueOf(inactiveText))
+                label.setTextColor(inactiveText)
+            }
+        }
+
+        fun revealSection(target: View, shouldSlide: Boolean) {
+            target.animate().cancel()
+            target.visibility = View.VISIBLE
+            if (animate && shouldSlide) {
+                val shiftPx = 16f * resources.displayMetrics.density * direction
+                target.alpha = 0f
+                target.translationX = shiftPx
+                target.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(200L)
+                    .setInterpolator(interpolator)
+                    .withLayer()
+                    .start()
+            } else {
+                target.alpha = 1f
+                target.translationX = 0f
+            }
+        }
+
+        fun hideSection(target: View) {
+            target.animate().cancel()
+            target.visibility = View.GONE
+            target.alpha = 1f
+            target.translationX = 0f
+        }
+
+        styleDockNav(viewBinding.navItemHome, viewBinding.ivNavHome, viewBinding.tvNavHome, section == MainSection.HOME)
+        styleDockNav(viewBinding.navItemSpaces, viewBinding.ivNavSpaces, viewBinding.tvNavSpaces, section == MainSection.SPACES)
+        styleDockNav(viewBinding.navItemTools, viewBinding.ivNavTools, viewBinding.tvNavTools, section == MainSection.TOOLS)
+        styleDockNav(viewBinding.navItemSettings, viewBinding.ivNavSettings, viewBinding.tvNavSettings, section == MainSection.SETTINGS)
+
+        val wasPagerVisible = (prevSection == MainSection.HOME || prevSection == MainSection.SPACES)
+
+        when (section) {
+            MainSection.HOME -> {
+                viewBinding.spaceBarContainer.visibility = View.GONE
+                hideSection(viewBinding.toolsView.root)
+                hideSection(viewBinding.settingsContainer)
+                revealSection(viewBinding.viewPager, shouldSlide = sectionChanged && !wasPagerVisible)
+                if (fragmentList.isNotEmpty() && viewBinding.viewPager.currentItem != 0) {
+                    viewBinding.viewPager.setCurrentItem(0, animate)
+                }
+            }
+            MainSection.SPACES -> {
+                if (viewBinding.mainSearchContainer.visibility == View.VISIBLE) closeSearchBar()
+                if (viewBinding.spaceBarContainer.visibility != View.VISIBLE) {
+                    viewBinding.spaceBarContainer.visibility = View.VISIBLE
+                    if (animate) {
+                        viewBinding.spaceBarContainer.alpha = 0f
+                        viewBinding.spaceBarContainer.translationY = -6f * resources.displayMetrics.density
+                        viewBinding.spaceBarContainer.animate()
+                            .alpha(1f)
+                            .translationY(0f)
+                            .setDuration(180L)
+                            .setInterpolator(interpolator)
+                            .withLayer()
+                            .start()
+                    }
+                }
+                hideSection(viewBinding.toolsView.root)
+                hideSection(viewBinding.settingsContainer)
+                revealSection(viewBinding.viewPager, shouldSlide = sectionChanged && !wasPagerVisible)
+                rebuildSpaceChips()
+                if (fragmentList.size > 1 && viewBinding.viewPager.currentItem == 0) {
+                    viewBinding.viewPager.setCurrentItem(1, animate)
+                }
+            }
+            MainSection.TOOLS -> {
+                if (viewBinding.mainSearchContainer.visibility == View.VISIBLE) closeSearchBar()
+                viewBinding.spaceBarContainer.visibility = View.GONE
+                hideSection(viewBinding.viewPager)
+                hideSection(viewBinding.settingsContainer)
+                revealSection(viewBinding.toolsView.root, shouldSlide = sectionChanged)
+                syncToolsFloatingSwitch()
+            }
+            MainSection.SETTINGS -> {
+                if (viewBinding.mainSearchContainer.visibility == View.VISIBLE) closeSearchBar()
+                viewBinding.spaceBarContainer.visibility = View.GONE
+                hideSection(viewBinding.viewPager)
+                hideSection(viewBinding.toolsView.root)
+                if (!settingsAttached) {
+                    settingsAttached = true
+                    supportFragmentManager.beginTransaction()
+                        .replace(R.id.settingsContainer, SettingFragment())
+                        .commitNowAllowingStateLoss()
+                }
+                revealSection(viewBinding.settingsContainer, shouldSlide = sectionChanged)
+            }
+        }
+    }
+
+    private fun initToolsHub() {
+        val tools = viewBinding.toolsView
+        tools.toolCardWebClone.setOnClickListener { showCreateWebCloneDialog() }
+        tools.toolCardIpVpn.setOnClickListener { NetworkUiHelper.showGlobalIpAndVpnDialog(this) }
+        tools.toolCardXrayVpn.setOnClickListener {
+            XrayUiHelper.showXrayDialog(this) { intent -> xrayToolsConsentLauncher.launch(intent) }
+        }
+        tools.toolCardFloatingSwitch.setOnClickListener {
+            tools.switchToolsFloating.toggle()
+        }
+        tools.toolCardFakeLocation.setOnClickListener {
+            val targetSpace = if (currentUser >= 0) {
+                currentUser
+            } else {
+                runCatching { BlackBoxCore.get().users.firstOrNull()?.id }.getOrNull() ?: 0
+            }
+            startActivity(Intent(this, FakeManagerActivity::class.java).putExtra("userID", targetSpace))
+        }
+        tools.toolCardGms.setOnClickListener { GmsManagerActivity.start(this) }
+        tools.toolCardNotifCheck.setOnClickListener { ApprovalUiHelper.showNotificationChecklist(this) }
+        tools.toolCardExport.setOnClickListener { startFullCloneExport() }
+        tools.toolCardImport.setOnClickListener { startCloneImport() }
+        syncToolsFloatingSwitch()
+    }
+
+    private fun syncToolsFloatingSwitch() {
+        val sw = viewBinding.toolsView.switchToolsFloating
+        val active = AppManager.mBlackBoxLoader.floatingBubbleEnable() &&
+            FloatingBubbleService.canDrawOverlays(this)
+        sw.setOnCheckedChangeListener(null)
+        sw.isChecked = active
+        sw.setOnCheckedChangeListener { _, checked ->
+            handleFloatingBubbleToggle(checked)
+            syncToolsFloatingSwitch()
         }
     }
 

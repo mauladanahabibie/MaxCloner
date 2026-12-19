@@ -21,6 +21,10 @@
         <item name="colorSurfaceContainerHighest">@color/mc_surface_card_elevated</item>
         <item name="colorOnSurface">@color/mc_text_primary</item>
         <item name="colorOnSurfaceVariant">@color/mc_text_secondary</item>
+        <item name="android:textColorPrimary">@color/mc_text_primary</item>
+        <item name="android:textColorSecondary">@color/mc_text_secondary</item>
+        <item name="android:textColorHint">@color/mc_text_muted</item>
+        <item name="colorControlNormal">@color/mc_text_primary</item>
         <item name="colorOutline">@color/mc_outline</item>
         <item name="colorOutlineVariant">@color/mc_outline_subtle</item>
 
@@ -96,8 +100,8 @@
 
     <style name="ShapeAppearance.MaxCloner.BottomSheet" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">20dp</item>
-        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeTopLeft">26dp</item>
+        <item name="cornerSizeTopRight">26dp</item>
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
     </style>
@@ -107,6 +111,9 @@
         <item name="colorSurfaceContainerHigh">@color/mc_surface_sheet</item>
         <item name="colorOnSurface">@color/mc_text_primary</item>
         <item name="colorOnSurfaceVariant">@color/mc_text_secondary</item>
+        <item name="android:textColorPrimary">@color/mc_text_primary</item>
+        <item name="android:textColorSecondary">@color/mc_text_secondary</item>
+        <item name="colorControlNormal">@color/mc_text_primary</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.MaxCloner.Dialog</item>
         <item name="buttonBarPositiveButtonStyle">@style/Zenith.DialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/Zenith.DialogButton.Secondary</item>
@@ -130,14 +137,14 @@
         <item name="chipBackgroundColor">@color/bg_space_chip_selector</item>
         <item name="chipStrokeColor">@color/stroke_space_chip_selector</item>
         <item name="chipStrokeWidth">1dp</item>
-        <item name="chipCornerRadius">8dp</item>
+        <item name="chipCornerRadius">999dp</item>
         <item name="checkedIconVisible">false</item>
         <item name="android:textColor">@color/text_space_chip_selector</item>
         <item name="android:textSize">13sp</item>
-        <item name="chipMinHeight">40dp</item>
+        <item name="chipMinHeight">38dp</item>
         <item name="ensureMinTouchTargetSize">true</item>
-        <item name="chipStartPadding">12dp</item>
-        <item name="chipEndPadding">12dp</item>
+        <item name="chipStartPadding">14dp</item>
+        <item name="chipEndPadding">14dp</item>
     </style>
 
     <style name="Zenith.Display" parent="TextAppearance.Material3.HeadlineLarge">

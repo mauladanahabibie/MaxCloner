@@ -3,6 +3,7 @@ package top.niunaijun.blackbox.fake.service;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationChannelGroup;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Build;
 
@@ -13,6 +14,7 @@ import java.util.List;
 
 import black.android.app.BRNotificationManager;
 import black.android.content.pm.BRParceledListSlice;
+import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.fake.frameworks.BNotificationManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
@@ -58,8 +60,17 @@ public class INotificationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            NotificationChannel notificationChannel = BNotificationManager.get().getNotificationChannel((String) args[args.length - 1]);
-            return notificationChannel;
+            String channelId = null;
+            if (args != null) {
+                for (int i = args.length - 1; i >= 0; i--) {
+                    if (args[i] instanceof String) {
+                        channelId = (String) args[i];
+                        break;
+                    }
+                }
+            }
+            if (channelId == null) return null;
+            return BNotificationManager.get().getNotificationChannel(channelId);
         }
     }
 
@@ -102,19 +113,30 @@ public class INotificationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            String tag = (String) args[getTagIndex()];
-            int id = (int) args[getIdIndex()];
             Notification notification = MethodParameterUtils.getFirstParam(args, Notification.class);
+            int id = 0;
+            String tag = null;
+            if (args != null) {
+                int notifIdx = -1;
+                for (int i = 0; i < args.length; i++) {
+                    if (args[i] instanceof Notification) {
+                        notifIdx = i;
+                        break;
+                    }
+                }
+                if (notifIdx >= 1 && args[notifIdx - 1] instanceof Integer) {
+                    id = (Integer) args[notifIdx - 1];
+                } else if (args.length > 3 && args[3] instanceof Integer) {
+                    id = (Integer) args[3];
+                }
+                if (notifIdx >= 2 && args[notifIdx - 2] instanceof String) {
+                    tag = (String) args[notifIdx - 2];
+                } else if (args.length > 2 && args[2] instanceof String) {
+                    tag = (String) args[2];
+                }
+            }
             BNotificationManager.get().enqueueNotificationWithTag(id, tag, notification);
             return 0;
-        }
-
-        public int getTagIndex() {
-            return 2;
-        }
-
-        public int getIdIndex() {
-            return getTagIndex() + 1;
         }
     }
 
@@ -187,7 +209,7 @@ public class INotificationManagerProxy extends BinderInvocationStub {
                     BActivityThread.getAppPackageName(), BActivityThread.getUserId())) {
                 return false;
             }
-            return method.invoke(who, args);
+            return isHostNotificationEnabled();
         }
     }
 
@@ -200,7 +222,19 @@ public class INotificationManagerProxy extends BinderInvocationStub {
                     BActivityThread.getAppPackageName(), BActivityThread.getUserId())) {
                 return false;
             }
-            return method.invoke(who, args);
+            return isHostNotificationEnabled();
         }
+    }
+
+    private static boolean isHostNotificationEnabled() {
+        try {
+            Context ctx = BlackBoxCore.getContext();
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                return nm.areNotificationsEnabled();
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 }

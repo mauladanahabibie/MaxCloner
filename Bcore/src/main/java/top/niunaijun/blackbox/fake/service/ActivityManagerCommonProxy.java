@@ -9,7 +9,11 @@ import android.os.Bundle;
 import android.os.IBinder;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.lang.reflect.Method;
+import java.util.Locale;
+import java.util.Properties;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
@@ -92,6 +96,25 @@ public class ActivityManagerCommonProxy {
                         BActivityThread.getUserId());
                 if (resolveInfo == null) {
                     intent.setPackage(origPackage);
+                    if (shouldRouteThroughOAuthBridge(intent)) {
+                        String oauthMode = readOAuthLoginMode();
+                        if ("host_browser".equals(oauthMode)) {
+                            recordPendingOAuthTarget(
+                                    BActivityThread.getAppPackageName(),
+                                    BActivityThread.getUserId()
+                            );
+                            Slog.d(TAG, "Allowing host browser OAuth with callback relay for "
+                                    + BActivityThread.getAppPackageName() + " u" + BActivityThread.getUserId());
+                            return method.invoke(who, args);
+                        }
+                        boolean isolated = "in_app_isolated".equals(oauthMode);
+                        Intent bridgeIntent = buildOAuthBridgeIntent(intent, isolated);
+                        replaceIntentArg(args, bridgeIntent);
+                        Slog.d(TAG, "Routing OAuth/CustomTab intent via OAuthBridgeActivity (isolated="
+                                + isolated + ") for " + BActivityThread.getAppPackageName()
+                                + " u" + BActivityThread.getUserId());
+                        return method.invoke(who, args);
+                    }
                     return method.invoke(who, args);
                 }
             }
@@ -126,6 +149,100 @@ public class ActivityManagerCommonProxy {
                 }
             }
             return null;
+        }
+
+        private void replaceIntentArg(Object[] args, Intent replacement) {
+            int index = BuildCompat.isR() ? 3 : 2;
+            if (index < args.length && args[index] instanceof Intent) {
+                args[index] = replacement;
+                return;
+            }
+            for (int i = 0; i < args.length; i++) {
+                if (args[i] instanceof Intent) {
+                    args[i] = replacement;
+                    return;
+                }
+            }
+        }
+
+        private boolean shouldRouteThroughOAuthBridge(Intent intent) {
+            if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+                return false;
+            }
+            Uri data = intent.getData();
+            if (data == null) {
+                return false;
+            }
+            String scheme = data.getScheme();
+            if (scheme == null || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))) {
+                return false;
+            }
+            // Any Chrome Custom Tab opened by a cloned app (AppAuth, Firebase Auth, Google/Discord/etc. SSO)
+            if (intent.hasExtra("android.support.customtabs.extra.SESSION")) {
+                return true;
+            }
+            String host = data.getHost() != null ? data.getHost().toLowerCase(Locale.US) : "";
+            String full = data.toString().toLowerCase(Locale.US);
+            if (host.equals("accounts.google.com")
+                    || host.equals("appleid.apple.com")
+                    || host.equals("login.microsoftonline.com")
+                    || host.equals("oauth.telegram.org")
+                    || host.startsWith("auth.")
+                    || host.startsWith("oauth.")
+                    || host.startsWith("sso.")) {
+                return true;
+            }
+            return full.contains("redirect_uri=")
+                    || full.contains("oauth2")
+                    || full.contains("/oauth/")
+                    || full.contains("/authorize")
+                    || (full.contains("client_id=") && full.contains("response_type="));
+        }
+
+        private String readOAuthLoginMode() {
+            try {
+                File f = new File(BlackBoxCore.getContext().getFilesDir(), "oauth_prefs.properties");
+                if (!f.exists()) return "in_app_shared";
+                Properties props = new Properties();
+                try (FileInputStream fis = new FileInputStream(f)) {
+                    props.load(fis);
+                }
+                String mode = props.getProperty("mode");
+                return (mode != null && !mode.isEmpty()) ? mode : "in_app_shared";
+            } catch (Throwable ignored) {
+                return "in_app_shared";
+            }
+        }
+
+        private void recordPendingOAuthTarget(String pkg, int userId) {
+            if (pkg == null || pkg.isEmpty()) return;
+            try {
+                File f = new File(BlackBoxCore.getContext().getFilesDir(), "oauth_pending.properties");
+                Properties props = new Properties();
+                props.setProperty("pending_pkg", pkg);
+                props.setProperty("pending_user", String.valueOf(userId));
+                props.setProperty("pending_ts", String.valueOf(System.currentTimeMillis()));
+                try (FileOutputStream fos = new FileOutputStream(f)) {
+                    props.store(fos, "Pending OAuth callback target");
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private Intent buildOAuthBridgeIntent(Intent original, boolean isolated) {
+            Intent bridge = new Intent();
+            bridge.setComponent(new ComponentName(
+                    BlackBoxCore.getHostPkg(),
+                    "top.niunaijun.blackboxa.view.web.OAuthBridgeActivity"
+            ));
+            bridge.putExtra("mc_oauth_url", original.getDataString());
+            bridge.putExtra("mc_oauth_source_pkg", BActivityThread.getAppPackageName());
+            bridge.putExtra("mc_oauth_user_id", BActivityThread.getUserId());
+            bridge.putExtra("mc_oauth_isolated", isolated);
+            if ((original.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) {
+                bridge.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            return bridge;
         }
     }
 

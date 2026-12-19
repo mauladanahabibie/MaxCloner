@@ -6,10 +6,12 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.util.Log
+import android.util.LruCache
 import android.webkit.URLUtil
 import androidx.lifecycle.MutableLiveData
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.utils.AbiUtils
 import top.niunaijun.blackboxa.R
@@ -55,10 +57,20 @@ class AppsRepository {
     )
 
     private val mDeviceApps = mutableListOf<CachedDeviceApp>()
+    private val labelCache = ConcurrentHashMap<String, String>()
+    private val iconCache = object : LruCache<String, Drawable>(128) {}
 
     private fun safeLoadAppLabel(applicationInfo: ApplicationInfo): String {
+        val pkg = applicationInfo.packageName
+        if (!pkg.isNullOrBlank()) {
+            labelCache[pkg]?.let { return it }
+        }
         return try {
-            BlackBoxCore.getPackageManager().getApplicationLabel(applicationInfo).toString()
+            val loaded = BlackBoxCore.getPackageManager().getApplicationLabel(applicationInfo).toString()
+            if (!pkg.isNullOrBlank()) {
+                labelCache[pkg] = loaded
+            }
+            loaded
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load label for ${applicationInfo.packageName}: ${e.message}")
             applicationInfo.packageName
@@ -66,6 +78,15 @@ class AppsRepository {
     }
 
     private fun safeLoadAppIcon(applicationInfo: ApplicationInfo): Drawable? {
+        val pkg = applicationInfo.packageName
+        val cacheKey = if (!pkg.isNullOrBlank()) "$pkg:${applicationInfo.sourceDir.orEmpty()}" else null
+        if (cacheKey != null) {
+            synchronized(iconCache) {
+                iconCache.get(cacheKey)?.let { cached ->
+                    return cached.constantState?.newDrawable()?.mutate() ?: cached
+                }
+            }
+        }
         return try {
             if (MemoryManager.shouldSkipIconLoading()) {
                 Log.w(
@@ -76,7 +97,7 @@ class AppsRepository {
             }
 
             val icon = BlackBoxCore.getPackageManager().getApplicationIcon(applicationInfo)
-            if (icon is BitmapDrawable) {
+            val resolved = if (icon is BitmapDrawable) {
                 val bitmap = icon.bitmap
                 if (bitmap.width > 144 || bitmap.height > 144) {
                     try {
@@ -96,6 +117,12 @@ class AppsRepository {
             } else {
                 icon
             }
+            if (cacheKey != null) {
+                synchronized(iconCache) {
+                    iconCache.put(cacheKey, resolved)
+                }
+            }
+            resolved
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load icon for ${applicationInfo.packageName}: ${e.message}")
             null
@@ -218,26 +245,36 @@ class AppsRepository {
 
             val blackBoxCore = BlackBoxCore.get()
             val users = runCatching { blackBoxCore.users.sortedBy { it.id } }.getOrDefault(emptyList())
-            val pkgUserMap = buildPackageUserIndexMap(blackBoxCore)
+
+            // Fetch each user's installed apps ONCE and reuse for both pkgUserMap and list building
+            val appsByUser = LinkedHashMap<Int, List<ApplicationInfo>>(users.size)
+            val pkgUserMap = HashMap<String, MutableList<Int>>()
+            for (user in users) {
+                val apps = fetchAppsForUserWithRetry(blackBoxCore, user.id) ?: continue
+                appsByUser[user.id] = apps
+                for (app in apps) {
+                    val pkg = app.packageName ?: continue
+                    pkgUserMap.getOrPut(pkg) { mutableListOf() }.add(user.id)
+                }
+            }
 
             val rawItems = mutableListOf<AppInfo>()
             val lookupMap = mutableMapOf<Pair<Int, String>, AppInfo>()
 
             val ctx = App.getContext()
-            for (user in users) {
-                val apps = fetchAppsForUserWithRetry(blackBoxCore, user.id) ?: continue
+            for ((userId, apps) in appsByUser) {
                 for (applicationInfo in apps) {
                     val pkg = applicationInfo.packageName
                     if (pkg.isNullOrBlank()) continue
                     val userIds = pkgUserMap[pkg].orEmpty()
                     val totalClones = userIds.size.coerceAtLeast(1)
-                    val cloneIndex = (userIds.indexOf(user.id).takeIf { it >= 0 } ?: 0) + 1
+                    val cloneIndex = (userIds.indexOf(userId).takeIf { it >= 0 } ?: 0) + 1
                     val originalLabel = safeLoadAppLabel(applicationInfo)
-                    val displayName = CloneMetadataStore.resolveDisplayName(ctx, user.id, pkg, originalLabel)
+                    val displayName = CloneMetadataStore.resolveDisplayName(ctx, userId, pkg, originalLabel)
                     val cat = AppCategoryDetector.detect(
                         applicationInfo,
                         pkg,
-                        CloneMetadataStore.getCategoryOverride(ctx, user.id, pkg)
+                        CloneMetadataStore.getCategoryOverride(ctx, userId, pkg)
                     )
 
                     val info = AppInfo(
@@ -246,18 +283,18 @@ class AppsRepository {
                         packageName = pkg,
                         sourceDir = applicationInfo.sourceDir ?: "",
                         isXpModule = false,
-                        userId = user.id,
+                        userId = userId,
                         cloneIndex = cloneIndex,
                         totalClones = totalClones,
                         originalName = originalLabel,
                         categoryId = cat.id,
-                        isFavorite = CloneMetadataStore.isPinnedFavorite(ctx, user.id, pkg),
-                        notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, user.id, pkg),
-                        requireVpn = CloneMetadataStore.isRequireVpn(ctx, user.id, pkg),
-                        hasCustomProxy = CloneMetadataStore.getProxyConfig(ctx, user.id, pkg).isActive()
+                        isFavorite = CloneMetadataStore.isPinnedFavorite(ctx, userId, pkg),
+                        notificationsEnabled = CloneMetadataStore.isNotificationEnabled(ctx, userId, pkg),
+                        requireVpn = CloneMetadataStore.isRequireVpn(ctx, userId, pkg),
+                        hasCustomProxy = CloneMetadataStore.getProxyConfig(ctx, userId, pkg).isActive()
                     )
                     rawItems.add(info)
-                    lookupMap[user.id to pkg] = info
+                    lookupMap[userId to pkg] = info
                 }
             }
 

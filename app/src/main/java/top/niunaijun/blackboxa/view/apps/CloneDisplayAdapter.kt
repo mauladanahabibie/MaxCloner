@@ -1,13 +1,16 @@
 package top.niunaijun.blackboxa.view.apps
 
 import android.content.Context
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.othershe.cornerlabelview.CornerLabelView
@@ -16,6 +19,7 @@ import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
 import top.niunaijun.blackboxa.util.CloneLayoutMode
 import top.niunaijun.blackboxa.util.ShortcutUtil
+import top.niunaijun.blackboxa.util.WebCloneStore
 
 /**
  * Shared adapter supporting List and 2/3/4-column Grid layouts + same-app GroupHeaders
@@ -36,9 +40,53 @@ class CloneDisplayAdapter(
     private var rows: List<CloneDisplayRow> = emptyList()
 
     fun submitRows(newRows: List<CloneDisplayRow>, mode: CloneLayoutMode) {
-        rows = newRows
+        val modeChanged = (layoutMode != mode)
+        val oldRows = rows
         layoutMode = mode
-        notifyDataSetChanged()
+        rows = newRows
+
+        if (modeChanged || oldRows.isEmpty() || newRows.isEmpty()) {
+            notifyDataSetChanged()
+            return
+        }
+
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldRows.size
+            override fun getNewListSize(): Int = newRows.size
+
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean {
+                val o = oldRows[oldPos]
+                val n = newRows[newPos]
+                return when {
+                    o is CloneDisplayRow.GroupHeader && n is CloneDisplayRow.GroupHeader ->
+                        o.packageName == n.packageName
+                    o is CloneDisplayRow.CloneCard && n is CloneDisplayRow.CloneCard ->
+                        o.app.userId == n.app.userId && o.app.packageName == n.app.packageName
+                    else -> false
+                }
+            }
+
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean {
+                val o = oldRows[oldPos]
+                val n = newRows[newPos]
+                return when {
+                    o is CloneDisplayRow.GroupHeader && n is CloneDisplayRow.GroupHeader ->
+                        o.title == n.title && o.count == n.count
+                    o is CloneDisplayRow.CloneCard && n is CloneDisplayRow.CloneCard ->
+                        o.isActive == n.isActive &&
+                            o.app.name == n.app.name &&
+                            o.app.totalClones == n.app.totalClones &&
+                            o.app.cloneIndex == n.app.cloneIndex &&
+                            o.app.isFavorite == n.app.isFavorite &&
+                            o.app.notificationsEnabled == n.app.notificationsEnabled &&
+                            o.app.hasCustomProxy == n.app.hasCustomProxy &&
+                            o.app.requireVpn == n.app.requireVpn &&
+                            o.app.isXpModule == n.app.isXpModule
+                    else -> false
+                }
+            }
+        })
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun getItemCount(): Int = rows.size
@@ -80,8 +128,16 @@ class CloneDisplayAdapter(
         private val tvTitle: TextView = view.findViewById(R.id.tvGroupTitle)
         private val tvCount: TextView = view.findViewById(R.id.tvGroupCount)
         private val btnQuickClone: ImageButton = view.findViewById(R.id.btnGroupQuickClone)
+        private var boundPackageName: String? = null
+
+        init {
+            btnQuickClone.setOnClickListener {
+                boundPackageName?.let { onGroupQuickCloneClick?.invoke(it) }
+            }
+        }
 
         fun bind(header: CloneDisplayRow.GroupHeader) {
+            boundPackageName = header.packageName
             val ctx = itemView.context
             if (header.icon != null) {
                 ivIcon.visibility = View.VISIBLE
@@ -95,69 +151,117 @@ class CloneDisplayAdapter(
             val showQuickAdd = onGroupQuickCloneClick != null &&
                 header.packageName != CloneDisplayHelper.SINGLETON_GROUP_PKG
             btnQuickClone.visibility = if (showQuickAdd) View.VISIBLE else View.GONE
-            btnQuickClone.setOnClickListener {
-                onGroupQuickCloneClick?.invoke(header.packageName)
-            }
         }
     }
 
     inner class ListVH(view: View) : RecyclerView.ViewHolder(view) {
+        private val vActiveBar: View? = view.findViewById(R.id.vActiveBar)
+        private val vStatusDot: View? = view.findViewById(R.id.vStatusDot)
         private val ivIcon: ImageView = view.findViewById(R.id.icon)
         private val cornerLabel: CornerLabelView = view.findViewById(R.id.cornerLabel)
         private val tvName: TextView = view.findViewById(R.id.name)
         private val tvMeta: TextView = view.findViewById(R.id.tvCloneBadge)
-        private val btnQuickClone: View = view.findViewById(R.id.btnQuickClone)
+        private val llSpacePills: LinearLayout? = view.findViewById(R.id.llSpacePills)
+        private val btnPlayLaunch: View? = view.findViewById(R.id.btnPlayLaunch)
         private val btnMore: View = view.findViewById(R.id.ivMore)
+        private val pillPool = mutableListOf<TextView>()
+        private var boundApp: AppInfo? = null
+
+        init {
+            btnPlayLaunch?.setOnClickListener { boundApp?.let(onOpenClick) }
+            btnMore.visibility = if (onMoreClick != null) View.VISIBLE else View.GONE
+            btnMore.setOnClickListener { boundApp?.let { onMoreClick?.invoke(it) } }
+            itemView.setOnClickListener { boundApp?.let(onOpenClick) }
+            itemView.setOnLongClickListener {
+                val app = boundApp ?: return@setOnLongClickListener false
+                onMoreClick?.invoke(app)
+                onMoreClick != null
+            }
+
+            // Pre-allocate up to 3 reusable mini pill TextViews to avoid per-bind inflation
+            llSpacePills?.let { container ->
+                val ctx = itemView.context
+                val density = ctx.resources.displayMetrics.density
+                val padH = (9 * density).toInt()
+                val padV = (3 * density).toInt()
+                val gap = (6 * density).toInt()
+                val pillTextColor = ContextCompat.getColor(ctx, R.color.mc_text_secondary)
+                repeat(3) { idx ->
+                    val chip = TextView(ctx).apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                        setTextColor(pillTextColor)
+                        setBackgroundResource(R.drawable.bg_space_mini_pill)
+                        setPadding(padH, padV, padH, padV)
+                        maxLines = 1
+                        visibility = View.GONE
+                    }
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        if (idx > 0) marginStart = gap
+                    }
+                    container.addView(chip, lp)
+                    pillPool.add(chip)
+                }
+            }
+        }
 
         fun bind(card: CloneDisplayRow.CloneCard) {
             val item = card.app
+            boundApp = item
             val ctx = itemView.context
+
+            vActiveBar?.visibility = if (card.isActive) View.VISIBLE else View.INVISIBLE
+            vStatusDot?.visibility = if (item.notificationsEnabled) View.VISIBLE else View.GONE
 
             ivIcon.setImageDrawable(
                 item.icon ?: ContextCompat.getDrawable(ctx, R.drawable.ic_brand_logo)
             )
             cornerLabel.visibility = if (item.isXpModule) View.VISIBLE else View.INVISIBLE
-            tvName.text = item.name.ifBlank { item.packageName }
+            val prefix = if (item.isFavorite) "★ " else ""
+            tvName.text = prefix + item.name.ifBlank { item.packageName }
 
-            val parts = mutableListOf<String>()
-            if (item.isFavorite) {
-                parts.add("★")
-            }
-            if (item.name != item.originalName && item.originalName.isNotBlank()) {
-                parts.add(item.originalName)
-            }
-            if (showSpaceAlways) {
-                parts.add(AppManager.getSpaceDisplayName(item.userId))
+            val spaceLabel = if (showSpaceAlways) {
+                AppManager.getSpaceDisplayName(item.userId)
             } else {
-                parts.add(ctx.getString(R.string.clone_badge_label, item.cloneIndex))
+                ctx.getString(R.string.clone_badge_label, item.cloneIndex)
             }
-            if (card.isActive) {
-                parts.add(ctx.getString(R.string.floating_active_badge))
-            }
-            if (!compactMode && ShortcutUtil.isShortcutPinned(ctx, item.userId, item.packageName)) {
-                parts.add(ctx.getString(R.string.shortcut_already_on_home))
-            }
-            if (!item.notificationsEnabled) {
-                parts.add(ctx.getString(R.string.clone_notifications_muted))
-            }
-            if (item.hasCustomProxy) {
-                parts.add(ctx.getString(R.string.badge_proxy))
-            } else if (item.requireVpn) {
-                parts.add(ctx.getString(R.string.badge_vpn_guard))
-            }
-            tvMeta.visibility = View.VISIBLE
-            tvMeta.text = parts.joinToString(" · ")
+            val statusPart = ctx.getString(R.string.floating_active_badge)
+            tvMeta.text = "$spaceLabel · $statusPart"
 
-            btnQuickClone.visibility = if (onQuickCloneClick != null) View.VISIBLE else View.GONE
-            btnQuickClone.setOnClickListener { onQuickCloneClick?.invoke(item) }
+            llSpacePills?.let { container ->
+                if (compactMode) {
+                    container.visibility = View.GONE
+                } else {
+                    var pillIdx = 0
+                    fun putPill(label: String) {
+                        if (pillIdx < pillPool.size) {
+                            pillPool[pillIdx].text = label
+                            pillPool[pillIdx].visibility = View.VISIBLE
+                            pillIdx++
+                        }
+                    }
 
-            btnMore.visibility = if (onMoreClick != null) View.VISIBLE else View.GONE
-            btnMore.setOnClickListener { onMoreClick?.invoke(item) }
+                    if (WebCloneStore.isWebClonePackage(item.packageName)) {
+                        putPill("Web · ${item.originalName}")
+                    } else if (item.totalClones > 1) {
+                        putPill("${item.totalClones} clones")
+                    }
+                    if (item.hasCustomProxy) {
+                        putPill(ctx.getString(R.string.badge_proxy))
+                    } else if (item.requireVpn) {
+                        putPill(ctx.getString(R.string.badge_vpn_guard))
+                    }
+                    if (ShortcutUtil.isShortcutPinned(ctx, item.userId, item.packageName)) {
+                        putPill(ctx.getString(R.string.shortcut_already_on_home))
+                    }
 
-            itemView.setOnClickListener { onOpenClick(item) }
-            itemView.setOnLongClickListener {
-                onMoreClick?.invoke(item)
-                onMoreClick != null
+                    for (i in pillIdx until pillPool.size) {
+                        pillPool[i].visibility = View.GONE
+                    }
+                    container.visibility = if (pillIdx > 0) View.VISIBLE else View.GONE
+                }
             }
         }
     }
@@ -168,13 +272,25 @@ class CloneDisplayAdapter(
         private val tvName: TextView = view.findViewById(R.id.tvGridName)
         private val tvMeta: TextView = view.findViewById(R.id.tvGridMeta)
         private val btnMore: View = view.findViewById(R.id.btnGridMore)
+        private var boundApp: AppInfo? = null
+
+        init {
+            btnMore.setOnClickListener { boundApp?.let { onMoreClick?.invoke(it) } }
+            itemView.setOnClickListener { boundApp?.let(onOpenClick) }
+            itemView.setOnLongClickListener {
+                val app = boundApp ?: return@setOnLongClickListener false
+                onMoreClick?.invoke(app)
+                onMoreClick != null
+            }
+        }
 
         fun bind(card: CloneDisplayRow.CloneCard) {
             val item = card.app
+            boundApp = item
             val ctx = itemView.context
             val density = ctx.resources.displayMetrics.density
 
-            val iconBoxDp = if (layoutMode == CloneLayoutMode.GRID_4) 38 else 44
+            val iconBoxDp = if (layoutMode == CloneLayoutMode.GRID_4) 40 else 48
             val lp = iconContainer.layoutParams
             val iconPx = (iconBoxDp * density).toInt()
             if (lp.width != iconPx) {
@@ -192,25 +308,14 @@ class CloneDisplayAdapter(
             val spaceText = if (showSpaceAlways) {
                 AppManager.getSpaceDisplayName(item.userId)
             } else {
-                ctx.getString(R.string.clone_index_tag, item.cloneIndex)
+                "S${item.userId + 1}"
             }
-            tvMeta.text = if (card.isActive) {
-                "$spaceText · ${ctx.getString(R.string.floating_active_badge)}"
-            } else {
-                spaceText
-            }
+            tvMeta.text = spaceText
 
             btnMore.visibility = if (onMoreClick != null && layoutMode == CloneLayoutMode.GRID_2) {
                 View.VISIBLE
             } else {
                 View.GONE
-            }
-            btnMore.setOnClickListener { onMoreClick?.invoke(item) }
-
-            itemView.setOnClickListener { onOpenClick(item) }
-            itemView.setOnLongClickListener {
-                onMoreClick?.invoke(item)
-                onMoreClick != null
             }
         }
     }

@@ -13,6 +13,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.util.ApprovalStore
 import top.niunaijun.blackboxa.util.ApprovalType
@@ -25,16 +27,18 @@ import top.niunaijun.blackboxa.util.ApprovalType
  * our package only, and every event/window is re-checked here. Windows from
  * any other app are ignored entirely and never read.
  *
- * It only acts when an Allow/Approve button and a Deny/Reject button appear
- * together (a permission card), and it only clicks Allow when the user has
- * turned Auto Approve ON for that card's category in Approval settings.
- * Default for every category, including Unknown, is OFF.
+ * All window tree traversal runs on a single background executor with bounded
+ * depth/node limits and zero parent-IPC walks so the host Main Thread never ANRs.
  */
 class CloneApprovalAccessibilityService : AccessibilityService() {
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var scanScheduled = false
-    private var lastClickAt = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scanExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "CloneApprovalScanner").apply { isDaemon = true }
+    }
+    private val scanScheduled = AtomicBoolean(false)
+    private val isScanning = AtomicBoolean(false)
+    @Volatile private var lastClickAt = 0L
     private val handledSignatures = HashMap<String, Long>()
 
     override fun onServiceConnected() {
@@ -46,33 +50,58 @@ class CloneApprovalAccessibilityService : AccessibilityService() {
         event ?: return
         // Hard package filter: cloned apps share our package; ignore the rest.
         if (event.packageName?.toString() != packageName) return
-        when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> scheduleScan()
+        if (!ApprovalStore.hasAnyAutoApproveEnabled(this)) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            scheduleScan()
         }
     }
 
     override fun onInterrupt() = Unit
 
+    override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        runCatching { scanExecutor.shutdownNow() }
+        super.onDestroy()
+    }
+
     private fun scheduleScan() {
-        if (scanScheduled) return
-        scanScheduled = true
-        handler.postDelayed({
-            scanScheduled = false
-            scanWindow()
+        if (!scanScheduled.compareAndSet(false, true)) return
+        mainHandler.postDelayed({
+            scanScheduled.set(false)
+            if (isScanning.compareAndSet(false, true)) {
+                runCatching {
+                    scanExecutor.execute {
+                        try {
+                            scanWindowOffMainThread()
+                        } finally {
+                            isScanning.set(false)
+                        }
+                    }
+                }.onFailure {
+                    isScanning.set(false)
+                }
+            }
         }, SCAN_DEBOUNCE_MS)
     }
 
-    private fun scanWindow() {
-        if (!ApprovalStore.isPanelEnabled(this)) return
-        val root = rootInActiveWindow ?: return
+    private fun scanWindowOffMainThread() {
+        if (!ApprovalStore.hasAnyAutoApproveEnabled(this)) return
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         try {
             if (root.packageName?.toString() != packageName) return
 
-            val texts = ArrayList<String>()
+            val texts = ArrayList<String>(24)
             var allowNode: AccessibilityNodeInfo? = null
             var denyFound = false
-            collect(root, texts) { node, label ->
+            val visited = IntArray(1)
+
+            collect(
+                node = root,
+                depth = 0,
+                ancestorClickable = false,
+                visited = visited,
+                texts = texts
+            ) { node, label ->
                 when {
                     isAllowLabel(label) && allowNode == null ->
                         allowNode = AccessibilityNodeInfo.obtain(node)
@@ -101,51 +130,67 @@ class CloneApprovalAccessibilityService : AccessibilityService() {
                 return
             }
             handledSignatures[signature] = now
-            // Keep the dedupe map small.
             if (handledSignatures.size > 64) {
                 handledSignatures.entries.removeAll { now - it.value > SIGNATURE_COOLDOWN_MS }
             }
 
-            if (ApprovalStore.shouldAutoApprove(this, type)) {
+            if (ApprovalStore.shouldAutoApprove(this, type, contextText)) {
                 if (now - lastClickAt < CLICK_COOLDOWN_MS) {
                     allow.recycle()
                     return
                 }
                 if (clickNodeOrAncestor(allow)) {
                     lastClickAt = now
-                    Toast.makeText(
-                        this,
-                        getString(R.string.approval_auto_approved_clone, type.id),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    mainHandler.post {
+                        Toast.makeText(
+                            applicationContext,
+                            getString(R.string.approval_auto_approved_clone, type.id),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             } else {
                 notifyApprovalNeeded(type)
             }
             allow.recycle()
+        } catch (_: Throwable) {
+            // Window closed or recycled mid-scan; ignore safely.
         } finally {
-            root.recycle()
+            runCatching { root.recycle() }
         }
     }
 
-    /** Depth-first walk collecting visible text; reports clickable labelled nodes. */
+    /**
+     * Bounded top-down walk collecting visible text and clickable labelled nodes.
+     * Tracks clickable ancestors top-down to avoid any per-node parent() Binder IPC.
+     */
     private fun collect(
         node: AccessibilityNodeInfo,
+        depth: Int,
+        ancestorClickable: Boolean,
+        visited: IntArray,
         texts: MutableList<String>,
         onClickable: (AccessibilityNodeInfo, String) -> Unit
     ) {
+        if (depth > MAX_DEPTH || visited[0] >= MAX_NODES) return
+        visited[0]++
+
+        val clickableHere = ancestorClickable || (node.isClickable && node.isEnabled)
         val label = (node.text?.toString() ?: node.contentDescription?.toString())
             ?.trim().orEmpty()
         if (label.isNotEmpty()) {
             texts.add(label)
-            if (node.isClickable || node.parent?.isClickable == true) {
+            if (clickableHere) {
                 onClickable(node, label)
             }
         }
-        for (i in 0 until node.childCount) {
+
+        val count = node.childCount
+        for (i in 0 until count) {
+            if (visited[0] >= MAX_NODES) break
             val child = node.getChild(i) ?: continue
             try {
-                collect(child, texts, onClickable)
+                collect(child, depth + 1, clickableHere, visited, texts, onClickable)
             } finally {
                 child.recycle()
             }
@@ -211,13 +256,16 @@ class CloneApprovalAccessibilityService : AccessibilityService() {
     companion object {
         private const val CHANNEL_ID = "approval_requests"
         private const val NOTIFICATION_ID = 4712
-        private const val SCAN_DEBOUNCE_MS = 700L
+        private const val SCAN_DEBOUNCE_MS = 1_800L
         private const val CLICK_COOLDOWN_MS = 3_000L
         private const val SIGNATURE_COOLDOWN_MS = 30_000L
+        private const val MAX_NODES = 48
+        private const val MAX_DEPTH = 8
 
         private val ALLOW_LABELS = setOf(
             "allow", "approve", "allow once", "allow always", "always allow", "yes, allow",
-            "izinkan", "setujui", "boleh", "ya, izinkan"
+            "izinkan", "izinkan sekali", "selalu izinkan", "izinkan selalu",
+            "setujui", "boleh", "ya, izinkan"
         )
         private val DENY_LABELS = setOf(
             "deny", "reject", "decline", "don't allow", "do not allow",
