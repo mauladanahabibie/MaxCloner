@@ -71,7 +71,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         }
         try {
             startForeground(NOTIFICATION_ID, buildNotification(profile.name))
-            val tun = Builder()
+            val builder = Builder()
                 .setSession("MaxCloner Xray")
                 .setMtu(1500)
                 .addAddress("172.19.0.2", 30)
@@ -79,10 +79,18 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 .addRoute("::", 0)
                 .addDnsServer("1.1.1.1")
                 .addDnsServer("8.8.8.8")
-                // Own app stays inside the tunnel so slots use it; the core
-                // binds its outbounds to the physical interface
-                // (autoOutboundsInterface) to avoid a routing loop.
-                .establish() ?: throw IllegalStateException("TUN gagal dibuat (izin VPN?)")
+            // Per-app VPN: only MaxCloner itself (including its web slot
+            // processes, same package) goes through the TUN. Other apps
+            // keep their normal connection. The core binds its outbounds
+            // to the physical interface (autoOutboundsInterface) to avoid
+            // a routing loop.
+            try {
+                builder.addAllowedApplication(packageName)
+            } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+                Log.w(TAG, "addAllowedApplication failed, falling back to system-wide", e)
+            }
+            val tun = builder.establish()
+                ?: throw IllegalStateException("TUN gagal dibuat (izin VPN?)")
             tunInterface = tun
 
             val assetDir = File(filesDir, "xray").apply { mkdirs() }
