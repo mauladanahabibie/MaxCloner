@@ -141,7 +141,19 @@ object XrayConfigStore {
                     "rules", JSONArray().put(
                         JSONObject()
                             .put("type", "field")
-                            .put("ip", JSONArray().put("geoip:private"))
+                            // Explicit private CIDRs instead of geoip private,
+                            // which needs a geoip.dat file we don't bundle.
+                            .put(
+                                "ip", JSONArray()
+                                    .put("10.0.0.0/8")
+                                    .put("172.16.0.0/12")
+                                    .put("192.168.0.0/16")
+                                    .put("127.0.0.0/8")
+                                    .put("169.254.0.0/16")
+                                    .put("::1/128")
+                                    .put("fc00::/7")
+                                    .put("fe80::/10")
+                            )
                             .put("outboundTag", "direct")
                     )
                 )

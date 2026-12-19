@@ -408,7 +408,7 @@
     <string name="wireguard_engine_pending">Config saved. The WireGuard packet engine is not bundled in this build yet, so traffic is not routed through the tunnel. Per-clone proxy and IP check still work.</string>
     <string name="wireguard_notification_title">WireGuard: %s</string>
     <string name="wireguard_channel_name">WireGuard VPN</string>
-    <string name="wireguard_single_tunnel_note">Android allows one active VPN at a time, system-wide. Per-slot separation still uses the per-clone proxy.</string>
+    <string name="wireguard_single_tunnel_note">VPN ini cuma buat MaxCloner. Aplikasi lain nggak ikut.</string>
     <!-- Phase 2: Xray, free config, connection panel, keep-alive, updates -->
     <string name="xray_title">VPN (VLESS/VMess)</string>
     <string name="xray_summary">VPN cuma buat MaxCloner, aplikasi lain aman</string>
@@ -418,9 +418,13 @@
     <string name="xray_import_button">Import</string>
     <string name="xray_paste_clipboard">Paste from clipboard</string>
     <string name="xray_clipboard_empty">Clipboard kosong</string>
-    <string name="xray_status_running">Status: connected (Xray core running, MaxCloner only)</string>
-    <string name="xray_status_stopped">Status: disconnected</string>
-    <string name="xray_status_error">Status: last start failed: %s</string>
+    <string name="xray_status_running">Status: VPN nyala</string>
+    <string name="xray_status_stopped">Status: VPN mati</string>
+    <string name="xray_status_error">Status: VPN gagal nyala. %1$s</string>
+    <string name="xray_error_detail">Detail: %1$s</string>
+    <string name="xray_error_config">Config-nya bermasalah, coba import ulang atau ganti config.</string>
+    <string name="xray_error_connect">Server VPN nggak bisa dihubungi, coba config lain.</string>
+    <string name="xray_error_generic">Coba nyalakan lagi, atau ganti config kalau masih gagal.</string>
     <string name="xray_starting">Starting Xray VPN...</string>
     <string name="xray_stopped">Xray VPN stopped</string>
     <string name="xray_notification_title">Xray: %s</string>

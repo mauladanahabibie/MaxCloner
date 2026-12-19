@@ -21,8 +21,20 @@ object XrayUiHelper {
         val current = XrayConfigStore.current(ctx)
         val status = when {
             XrayVpnService.isRunning -> ctx.getString(R.string.xray_status_running)
-            XrayVpnService.lastError != null ->
-                ctx.getString(R.string.xray_status_error, XrayVpnService.lastError)
+            XrayVpnService.lastError != null -> {
+                val err = XrayVpnService.lastError!!
+                val summary = when {
+                    err.contains("config", true) || err.contains("parse", true) ->
+                        ctx.getString(R.string.xray_error_config)
+                    err.contains("dial", true) || err.contains("connect", true) ||
+                        err.contains("timeout", true) ->
+                        ctx.getString(R.string.xray_error_connect)
+                    else -> ctx.getString(R.string.xray_error_generic)
+                }
+                val detail = err.replace(Regex("\\s+"), " ").take(160)
+                ctx.getString(R.string.xray_status_error, summary) +
+                    "\n" + ctx.getString(R.string.xray_error_detail, detail)
+            }
             else -> ctx.getString(R.string.xray_status_stopped)
         }
         val message = buildString {
